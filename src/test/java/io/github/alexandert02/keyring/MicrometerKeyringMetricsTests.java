@@ -29,11 +29,11 @@ class MicrometerKeyringMetricsTests {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         MicrometerKeyringMetrics metrics = new MicrometerKeyringMetrics(registry, clock);
         metrics.updateKnownKeys("customer", state(Map.of(
-                1, generator.secretKey(1, null, null),
+                1, generator.secretKey(1),
                 2, generator.secretKey(2, NOW.plus(Duration.ofHours(1)), null))));
 
         // When: the old key is removed after a reload.
-        metrics.updateKnownKeys("customer", state(Map.of(2, generator.secretKey(2, null, null))));
+        metrics.updateKnownKeys("customer", state(Map.of(2, generator.secretKey(2))));
 
         // Then: only the current key remains in the known-key gauge.
         assertThat(registry.find("keyring.key.known").tag("ring", "customer").meters())
@@ -61,7 +61,7 @@ class MicrometerKeyringMetricsTests {
     }
 
     private RingState state(Map<Integer, KeyringProperties.Key> keys) {
-        return validator.validate("customer", new KeyringProperties.Ring(false, null, keys),
+        return validator.validate("customer", generator.ring(keys),
                 null, NOW, Duration.ofDays(7)).requireValid();
     }
 }

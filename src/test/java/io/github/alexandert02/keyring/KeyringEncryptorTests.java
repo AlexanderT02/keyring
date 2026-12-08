@@ -36,7 +36,7 @@ class KeyringEncryptorTests {
     void roundTripsTextWithSecret() {
         // Given: a ring with one active secret key.
         MutableClock clock = new MutableClock(START);
-        KeyringEncryptor encryptor = encryptor(clock, Map.of(1, generator.secretKey(1, null, null)), null);
+        KeyringEncryptor encryptor = encryptor(clock, Map.of(1, generator.secretKey(1)), null);
         String expected = "token value";
 
         // When: text is encrypted and then decrypted.
@@ -51,7 +51,7 @@ class KeyringEncryptorTests {
         // Given: a future key is loaded in advance.
         MutableClock clock = new MutableClock(START);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(
-                1, generator.secretKey(1, null, null),
+                1, generator.secretKey(1),
                 2, generator.secretKey(2, SWITCH, null)), null);
 
         // When: the clock reaches the activation time.
@@ -85,7 +85,7 @@ class KeyringEncryptorTests {
     void roundTripsBytes() {
         // Given: a ring with one active secret key.
         MutableClock clock = new MutableClock(START);
-        KeyringEncryptor encryptor = encryptor(clock, Map.of(1, generator.secretKey(1, null, null)), null);
+        KeyringEncryptor encryptor = encryptor(clock, Map.of(1, generator.secretKey(1)), null);
         byte[] expected = "bytes".getBytes(StandardCharsets.UTF_8);
 
         // When: bytes are encrypted and decrypted.
@@ -100,7 +100,7 @@ class KeyringEncryptorTests {
         // Given: a newer key that expires while an older key remains decryptable.
         MutableClock clock = new MutableClock(START);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(
-                1, generator.secretKey(1, null, null),
+                1, generator.secretKey(1),
                 2, generator.secretKey(2, SWITCH, SWITCH.plus(Duration.ofHours(1)))), Duration.ofHours(1));
 
         // When: encryption happens after the newer key expires.
@@ -132,9 +132,9 @@ class KeyringEncryptorTests {
     void rejectsCiphertextAfterKeyRemoval() {
         // Given: ciphertext made with a key that is later removed.
         MutableClock clock = new MutableClock(START);
-        KeyringEncryptor encryptor = encryptor(clock, Map.of(1, generator.secretKey(1, null, null)), null);
+        KeyringEncryptor encryptor = encryptor(clock, Map.of(1, generator.secretKey(1)), null);
         String ciphertext = encryptor.encrypt("value");
-        encryptor.replaceState(encryptor(clock, Map.of(2, generator.secretKey(2, null, null)), null).state());
+        encryptor.replaceState(encryptor(clock, Map.of(2, generator.secretKey(2)), null).state());
 
         // When: the ciphertext is decrypted after the key is gone.
         // Then: the key is reported as unknown.
@@ -167,7 +167,7 @@ class KeyringEncryptorTests {
         KeyringProperties.Key legacy = new KeyringProperties.Key("aes-cbc", null, "password", salt,
                 START.plus(Duration.ofDays(1)), null);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(
-                1, generator.secretKey(1, null, null), 2, legacy), null);
+                1, generator.secretKey(1), 2, legacy), null);
         byte[] encrypted = EncryptionAlgorithm.aesCbc().create(new KeyMaterial.Password("password", salt))
                 .encrypt("legacy".getBytes(StandardCharsets.UTF_8));
         byte[] packed = new byte[encrypted.length + 2];
@@ -187,7 +187,7 @@ class KeyringEncryptorTests {
     void rejectsMalformedOrUnknownCiphertext(String ciphertext, String expectedReason) {
         // Given: a ring with one active key.
         KeyringEncryptor encryptor = encryptor(new MutableClock(START),
-                Map.of(1, generator.secretKey(1, null, null)), null);
+                Map.of(1, generator.secretKey(1)), null);
 
         // When: an invalid ciphertext is decrypted.
         // Then: its specific rejection reason is reported.
@@ -201,7 +201,7 @@ class KeyringEncryptorTests {
     void rejectsTamperedCiphertext() {
         // Given: a valid encrypted value with an altered authentication tag.
         KeyringEncryptor encryptor = encryptor(new MutableClock(START),
-                Map.of(1, generator.secretKey(1, null, null)), null);
+                Map.of(1, generator.secretKey(1)), null);
         byte[] ciphertext = encryptor.encrypt("value".getBytes(StandardCharsets.UTF_8));
         byte[] packed = Base64.getUrlDecoder().decode(ciphertext);
         packed[packed.length - 1] ^= 1;
@@ -216,7 +216,7 @@ class KeyringEncryptorTests {
 
     private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.Key> keys,
                                        Duration lifetime) {
-        RingState state = validator.validate("customer", new KeyringProperties.Ring(true, lifetime, keys),
+        RingState state = validator.validate("customer", generator.ring(true, lifetime, keys),
                 null, clock.instant(), Duration.ofDays(7)).requireValid();
         return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics());
     }

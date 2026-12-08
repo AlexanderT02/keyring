@@ -30,7 +30,7 @@ class RingValidatorTests {
     void rejectsInvalidConfiguration(String description, Map<Integer, KeyringProperties.Key> keys,
                                      Duration lifetime, String expectedPath) {
         // Given: a ring that violates one validation rule.
-        KeyringProperties.Ring ring = new KeyringProperties.Ring(false, lifetime, keys);
+        KeyringProperties.Ring ring = GENERATOR.ring(false, lifetime, keys);
 
         // When: the ring is validated.
         List<String> errors = validator.validate("customer", ring, null, NOW, Duration.ofDays(7)).errors();
@@ -40,7 +40,7 @@ class RingValidatorTests {
     }
 
     static Stream<Arguments> invalidConfigurations() {
-        KeyringProperties.Key valid = GENERATOR.secretKey(1, null, null);
+        KeyringProperties.Key valid = GENERATOR.secretKey(1);
         KeyringProperties.Key second = GENERATOR.secretKey(2, LATER, null);
         return Stream.of(
                 Arguments.of("key ID", Map.of(256, valid), null, "keys.256"),
@@ -58,7 +58,7 @@ class RingValidatorTests {
                         null, "keys.1.salt"),
                 Arguments.of("unknown algorithm", Map.of(1, key("unknown", valid.secret(), null, null,
                         null, null)), null, "keys.1.algorithm"),
-                Arguments.of("duplicate activation", Map.of(1, valid, 2, GENERATOR.secretKey(2, null, null)),
+                Arguments.of("duplicate activation", Map.of(1, valid, 2, GENERATOR.secretKey(2)),
                         null, "keys.2.active-from"),
                 Arguments.of("invalid expiry", Map.of(1, GENERATOR.secretKey(1, null, Instant.EPOCH)),
                         Duration.ofHours(1), "keys.1.decrypt-until"),
@@ -75,11 +75,11 @@ class RingValidatorTests {
     void rejectsChangedMaterialOnReload() {
         // Given: an existing key ID with a different secret in the source.
         RingState previous = validator.validate("customer", ring(Map.of(1,
-                GENERATOR.secretKey(1, null, null))), null, NOW, Duration.ofDays(7)).requireValid();
+                GENERATOR.secretKey(1))), null, NOW, Duration.ofDays(7)).requireValid();
 
         // When: the new definition is validated against the loaded state.
         List<String> errors = validator.validate("customer", ring(Map.of(1,
-                GENERATOR.secretKey(2, null, null))), previous, NOW, Duration.ofDays(7)).errors();
+                GENERATOR.secretKey(2))), previous, NOW, Duration.ofDays(7)).errors();
 
         // Then: the changed key ID is rejected.
         assertThat(errors).anyMatch(error -> error.contains("keyring.rings.customer.keys.1"));
@@ -106,7 +106,7 @@ class RingValidatorTests {
     @Test
     void warnsBeforeAnActiveKeyExpires() {
         // Given: a key that expires without a successor in the warning window.
-        KeyringProperties.Ring ring = new KeyringProperties.Ring(false, Duration.ofHours(1),
+        KeyringProperties.Ring ring = GENERATOR.ring(false, Duration.ofHours(1),
                 Map.of(1, GENERATOR.secretKey(1, null, LATER)));
 
         // When: the ring is validated.
@@ -121,18 +121,18 @@ class RingValidatorTests {
     void warnsWhenAnUnexpiredKeyDisappears() {
         // Given: a loaded key that is absent from the source on reload.
         RingState previous = validator.validate("customer", ring(Map.of(1,
-                GENERATOR.secretKey(1, null, null))), null, NOW, Duration.ofDays(7)).requireValid();
+                GENERATOR.secretKey(1))), null, NOW, Duration.ofDays(7)).requireValid();
 
         // When: a new key replaces it in the source.
         List<String> warnings = validator.validate("customer", ring(Map.of(2,
-                GENERATOR.secretKey(2, null, null))), previous, NOW, Duration.ofDays(7)).warnings();
+                GENERATOR.secretKey(2))), previous, NOW, Duration.ofDays(7)).warnings();
 
         // Then: the old key's removal is reported.
         assertThat(warnings).anyMatch(warning -> warning.contains("keys.1 disappeared"));
     }
 
     private static KeyringProperties.Ring ring(Map<Integer, KeyringProperties.Key> keys) {
-        return new KeyringProperties.Ring(false, null, keys);
+        return GENERATOR.ring(keys);
     }
 
     private static KeyringProperties.Key key(String algorithm, String secret, String password, String salt,

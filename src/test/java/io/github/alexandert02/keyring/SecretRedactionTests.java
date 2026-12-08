@@ -11,6 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SecretRedactionTests {
 
+    private final KeyringPropertiesGenerator generator = new KeyringPropertiesGenerator();
+
     @Test
     void redactsKeyMaterialFromStringRepresentations() {
         // Given: property and runtime key material containing recognizable values.
@@ -19,8 +21,8 @@ class SecretRedactionTests {
         String salt = "0011223344556677";
         KeyringProperties.Key propertyKey = new KeyringProperties.Key("aes-gcm", secret, password,
                 salt, null, null);
-        KeyringProperties properties = new KeyringProperties(null, null,
-                Map.of("customer", new KeyringProperties.Ring(false, null, Map.of(1, propertyKey))));
+        KeyringProperties properties = generator.withRings(
+                Map.of("customer", generator.ring(Map.of(1, propertyKey))));
         KeyMaterial.Secret secretMaterial = new KeyMaterial.Secret(new SecretKeySpec(new byte[32], "AES"));
         KeyMaterial.Password passwordMaterial = new KeyMaterial.Password(password, salt);
 
