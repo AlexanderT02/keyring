@@ -64,7 +64,8 @@ class EncryptionAlgorithmsTests {
 
     private static org.springframework.security.crypto.encrypt.BytesEncryptor encryptor(KeyMaterial material) {
         return switch (material) {
-            case KeyMaterial.Secret(var key) -> AesGcmBytesEncryptor.withSecretKey(key).build();
+            case KeyMaterial.Secret(var key) ->
+                    AesGcmBytesEncryptor.withSecretKey(new javax.crypto.spec.SecretKeySpec(key, "AES")).build();
             case KeyMaterial.Password(var password, var salt) ->
                     AesGcmBytesEncryptor.withPassword(password, salt).build();
         };

@@ -1,7 +1,8 @@
 package io.github.alexandert02.keyring.crypto;
 
-
 import java.util.function.Function;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.security.crypto.encrypt.AesCbcBytesEncryptor;
 import org.springframework.security.crypto.encrypt.AesGcmBytesEncryptor;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
@@ -15,6 +16,12 @@ public interface EncryptionAlgorithm {
         return false;
     }
 
+    /**
+     * Creates an encryptor for the given material.
+     *
+     * @throws InvalidKeyMaterialException when the material does not fit this algorithm, for example because a
+     *                                     secret has an unsupported length
+     */
     BytesEncryptor create(KeyMaterial material);
 
     static EncryptionAlgorithm of(String name, boolean decryptOnly,
@@ -39,7 +46,7 @@ public interface EncryptionAlgorithm {
 
     static EncryptionAlgorithm aesGcm() {
         return of("aes-gcm", false, material -> switch (material) {
-            case KeyMaterial.Secret(var key) -> AesGcmBytesEncryptor.withSecretKey(key).build();
+            case KeyMaterial.Secret(var key) -> AesGcmBytesEncryptor.withSecretKey(aesKey(key)).build();
             case KeyMaterial.Password(var password, var salt) ->
                     AesGcmBytesEncryptor.withPassword(password, salt).build();
         });
@@ -50,8 +57,15 @@ public interface EncryptionAlgorithm {
         return of("aes-cbc", true, material -> switch (material) {
             case KeyMaterial.Password(var password, var salt) ->
                     AesCbcBytesEncryptor.withPassword(password, salt).build();
-            case KeyMaterial.Secret(_) -> throw new IllegalArgumentException(
-                    "aes-cbc requires password and salt");
+            case KeyMaterial.Secret(_) -> throw new InvalidKeyMaterialException(
+                    "is not supported by aes-cbc; use password and salt");
         });
+    }
+
+    private static SecretKey aesKey(byte[] key) {
+        if (key.length != 16 && key.length != 24 && key.length != 32) {
+            throw new InvalidKeyMaterialException("must decode to 16, 24, or 32 bytes for AES");
+        }
+        return new SecretKeySpec(key, "AES");
     }
 }

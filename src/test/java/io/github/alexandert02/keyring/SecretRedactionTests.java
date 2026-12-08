@@ -3,7 +3,6 @@ package io.github.alexandert02.keyring;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
 import java.util.Base64;
-import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +22,7 @@ class SecretRedactionTests {
                 io.github.alexandert02.keyring.crypto.CiphertextEncoding.BASE64, null, null);
         KeyringProperties properties = generator.builder()
                 .ring("customer", ring -> ring.key(1, propertyKey)).build();
-        KeyMaterial.Secret secretMaterial = new KeyMaterial.Secret(new SecretKeySpec(new byte[32], "AES"));
+        KeyMaterial.Secret secretMaterial = new KeyMaterial.Secret(new byte[32]);
         KeyMaterial.Password passwordMaterial = new KeyMaterial.Password(password, salt);
 
         // When: values are formatted for diagnostics.

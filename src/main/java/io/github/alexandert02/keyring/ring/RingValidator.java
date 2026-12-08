@@ -7,6 +7,7 @@ import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
+import io.github.alexandert02.keyring.crypto.InvalidKeyMaterialException;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
 
 import java.nio.charset.StandardCharsets;
@@ -21,8 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.crypto.encrypt.BytesEncryptor;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
@@ -59,16 +60,22 @@ public final class RingValidator {
             if (isNull(material)) {
                 continue;
             }
-            String fingerprint = fingerprint(algorithmName, material);
+            BytesEncryptor encryptor;
             try {
-                entries.put(id, new RingSnapshot.Entry(id, algorithmName, algorithm.decryptOnly(),
-                        requireNonNullElse(key.ciphertextEncoding(), CiphertextEncoding.BASE64),
-                        algorithm.create(material), start, key.decryptUntil(), fingerprint));
+                encryptor = algorithm.create(material);
+            }
+            catch (InvalidKeyMaterialException ex) {
+                errors.add(new ValidationIssue(materialPath(keyPath, material), requireNonNullElse(ex.getMessage(),
+                        "cannot be used by " + algorithmName)));
+                continue;
             }
             catch (RuntimeException ex) {
-                errors.add(new ValidationIssue(keyPath.algorithm(),
-                        "cannot use the configured key material"));
+                errors.add(new ValidationIssue(keyPath.algorithm(), "cannot use the configured key material"));
+                continue;
             }
+            entries.put(id, new RingSnapshot.Entry(id, algorithmName, algorithm.decryptOnly(),
+                    requireNonNullElse(key.ciphertextEncoding(), CiphertextEncoding.BASE64),
+                    encryptor, start, key.decryptUntil(), fingerprint(algorithmName, material)));
         }
 
         RingSnapshot snapshot = new RingSnapshot(name, ring.maxCiphertextLifetime(), entries.values());
@@ -86,13 +93,7 @@ public final class RingValidator {
         String salt = configured.salt();
         if (nonNull(secret) && isNull(password) && isNull(salt)) {
             try {
-                byte[] decoded = Base64.getDecoder().decode(secret);
-                if (decoded.length != 16 && decoded.length != 24 && decoded.length != 32) {
-                    errors.add(new ValidationIssue(materialPath.secret(),
-                            "must decode to 16, 24, or 32 bytes for AES"));
-                    return null;
-                }
-                return new KeyMaterial.Secret(new SecretKeySpec(decoded, "AES"));
+                return new KeyMaterial.Secret(Base64.getDecoder().decode(secret));
             }
             catch (IllegalArgumentException ex) {
                 errors.add(new ValidationIssue(materialPath.secret(), "must be valid Base64"));
@@ -118,13 +119,20 @@ public final class RingValidator {
         return null;
     }
 
+    private static PropertyPath materialPath(PropertyPath.KeyPath path, KeyMaterial material) {
+        return switch (material) {
+            case KeyMaterial.Secret _ -> path.material().secret();
+            case KeyMaterial.Password _ -> path.material().password();
+        };
+    }
+
     private static String fingerprint(String algorithm, KeyMaterial material) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             digest.update(algorithm.getBytes(StandardCharsets.UTF_8));
             digest.update((byte) 0);
             switch (material) {
-                case KeyMaterial.Secret(var key) -> digest.update(key.getEncoded());
+                case KeyMaterial.Secret(var key) -> digest.update(key);
                 case KeyMaterial.Password(var password, var salt) -> {
                     digest.update(password.getBytes(StandardCharsets.UTF_8));
                     digest.update((byte) 0);

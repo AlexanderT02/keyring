@@ -4,19 +4,24 @@ import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
+import io.github.alexandert02.keyring.crypto.InvalidKeyMaterialException;
+import io.github.alexandert02.keyring.crypto.KeyMaterial;
 import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
 import io.github.alexandert02.keyring.config.ValidationIssue;
 import java.time.Duration;
+import java.util.Base64;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.security.crypto.encrypt.AesGcmBytesEncryptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static java.util.Objects.requireNonNullElse;
@@ -56,6 +61,8 @@ class RingValidatorTests {
                         null, ringPath().keys().key(1).material().secret()),
                 Arguments.of("short secret", Map.of(1, key("aes-gcm", "AA==", null, null, null, null)),
                         null, ringPath().keys().key(1).material().secret()),
+                Arguments.of("secret for aes-cbc", Map.of(1, valid, 2, key("aes-cbc", valid.material().secret(),
+                        null, null, LATER, null)), null, ringPath().keys().key(2).material().secret()),
                 Arguments.of("invalid salt", Map.of(1, key("aes-gcm", null, "password", "xy", null, null)),
                         null, ringPath().keys().key(1).material().salt()),
                 Arguments.of("short salt", Map.of(1, key("aes-gcm", null, "password", "0011", null, null)),
@@ -74,6 +81,26 @@ class RingValidatorTests {
                         null, ringPath().maxCiphertextLifetime()),
                 Arguments.of("short overlap", Map.of(1, GENERATOR.secretKey(1, null, LATER), 2, second),
                         Duration.ofHours(1), ringPath().keys().key(1).decryptUntil()));
+    }
+
+    @Test
+    void letsTheAlgorithmDecideTheSecretLength() {
+        // Given: a custom algorithm that accepts 64-byte secrets, which AES would reject.
+        EncryptionAlgorithm custom = EncryptionAlgorithm.of("custom", false, material -> switch (material) {
+            case KeyMaterial.Secret(var key) ->
+                    AesGcmBytesEncryptor.withSecretKey(new SecretKeySpec(key, 0, 32, "AES")).build();
+            case KeyMaterial.Password _ -> throw new InvalidKeyMaterialException("requires a secret");
+        });
+        RingValidator customValidator = new RingValidator(new EncryptionAlgorithms(List.of(custom)));
+        String secret = Base64.getEncoder().encodeToString(new byte[64]);
+        KeyringProperties.KeySet ring = ring(Map.of(1, key("custom", secret, null, null, null, null)));
+
+        // When: the ring is validated.
+        List<ValidationIssue> errors = customValidator.validate("customer", ring, null, NOW, Duration.ofDays(7))
+                .errors();
+
+        // Then: the secret length is accepted because the algorithm supports it.
+        assertThat(errors).isEmpty();
     }
 
     @Test

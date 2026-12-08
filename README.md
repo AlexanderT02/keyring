@@ -104,7 +104,7 @@ KeyringSource keyringSource(SecretStore store) {
 }
 ```
 
-Applications can also contribute an `EncryptionAlgorithm` bean. The factory receives validated `KeyMaterial`, and each algorithm name must be unique:
+Applications can also contribute an `EncryptionAlgorithm` bean. The factory receives decoded `KeyMaterial`: a `Secret` with the raw Base64-decoded bytes, or a `Password` with a hex salt of at least eight bytes. The algorithm decides which secret lengths it accepts; it reports unsuitable material by throwing `InvalidKeyMaterialException` with a message that contains no key material, which the starter attaches to the property path of the material. Each algorithm name must be unique:
 
 ```java
 @Bean
