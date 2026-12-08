@@ -14,7 +14,7 @@ Add the starter to each service that encrypts or decrypts values:
 </dependency>
 ```
 
-Until a release is published, run `./mvnw install` in this repository to make the snapshot available locally. Generate a 32-byte Base64 key with `openssl rand -base64 32`, or a password salt with `openssl rand -hex 16`. Store key material in your secret manager and inject it through environment variables.
+Until a release is published, run `./mvnw install` in this repository to make the snapshot available locally. Generate an AES key containing exactly 32 random bytes with `openssl rand -base64 32`; the validator requires this exact key size. For password-based keys, use a strong password from your secret manager and generate a 16-byte salt with `openssl rand -hex 16`. The validator accepts salts of at least 8 bytes, while 16 bytes is the recommended size. Store all key material in your secret manager and inject it through environment variables.
 
 ```yaml
 keyring:
