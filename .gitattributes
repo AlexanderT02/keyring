@@ -6,3 +6,4 @@
 *.properties text eol=lf
 mvnw text eol=lf
 *.cmd text eol=crlf
+*.yml text eol=lf
