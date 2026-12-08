@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 
@@ -43,7 +44,7 @@ public final class RingValidator {
         List<ValidationIssue> errors = new ArrayList<>();
         Map<Integer, RingSnapshot.Entry> entries = new LinkedHashMap<>();
 
-        for (Map.Entry<Integer, KeyringProperties.KeyDefinition> definition : ring.keys().entrySet()) {
+        for (Map.Entry<Integer, KeyringProperties.KeyDefinition> definition : new TreeMap<>(ring.keys()).entrySet()) {
             int id = definition.getKey();
             PropertyPath.KeyPath keyPath = path.keys().key(id);
             KeyringProperties.KeyDefinition key = definition.getValue();
