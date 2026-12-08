@@ -86,6 +86,24 @@ class RingValidatorTests {
     }
 
     @Test
+    void rejectsChangedAlgorithmOnReload() {
+        // Given: an existing key ID whose algorithm changes in the source.
+        KeyringProperties.Key original = key("aes-gcm", null, "password", "0011223344556677",
+                null, null);
+        RingState previous = validator.validate("customer", ring(Map.of(1, original)), null,
+                NOW, Duration.ofDays(7)).requireValid();
+        KeyringProperties.Key changed = key("aes-cbc", null, "password", "0011223344556677",
+                null, null);
+
+        // When: the new definition is validated against the loaded state.
+        List<String> errors = validator.validate("customer", ring(Map.of(1, changed)), previous,
+                NOW, Duration.ofDays(7)).errors();
+
+        // Then: changing the algorithm of an existing ID is rejected.
+        assertThat(errors).anyMatch(error -> error.contains("keyring.rings.customer.keys.1"));
+    }
+
+    @Test
     void warnsBeforeAnActiveKeyExpires() {
         // Given: a key that expires without a successor in the warning window.
         KeyringProperties.Ring ring = new KeyringProperties.Ring(false, Duration.ofHours(1),

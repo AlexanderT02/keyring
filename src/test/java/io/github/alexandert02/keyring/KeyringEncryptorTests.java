@@ -96,6 +96,39 @@ class KeyringEncryptorTests {
     }
 
     @Test
+    void decryptsOldKeyBeforeExpiry() {
+        // Given: ciphertext created before the successor becomes active.
+        MutableClock clock = new MutableClock(START);
+        KeyringEncryptor encryptor = encryptor(clock, Map.of(
+                1, generator.secretKey(1, null, SWITCH.plus(Duration.ofHours(1))),
+                2, generator.secretKey(2, SWITCH, null)), Duration.ofHours(1));
+        String ciphertext = encryptor.encrypt("old value");
+
+        // When: decryption happens after the switch but before decrypt-until.
+        clock.set(SWITCH.plus(Duration.ofMinutes(30)));
+        String actual = encryptor.decrypt(ciphertext);
+
+        // Then: the old ciphertext remains readable.
+        assertThat(actual).isEqualTo("old value");
+    }
+
+    @Test
+    void rejectsCiphertextAfterKeyRemoval() {
+        // Given: ciphertext made with a key that is later removed.
+        MutableClock clock = new MutableClock(START);
+        KeyringEncryptor encryptor = encryptor(clock, Map.of(1, generator.secretKey(1, null, null)), null);
+        String ciphertext = encryptor.encrypt("value");
+        encryptor.replaceState(encryptor(clock, Map.of(2, generator.secretKey(2, null, null)), null).state());
+
+        // When: the ciphertext is decrypted after the key is gone.
+        // Then: the key is reported as unknown.
+        assertThatThrownBy(() -> encryptor.decrypt(ciphertext))
+                .isInstanceOf(InvalidCiphertextException.class)
+                .extracting("reason")
+                .isEqualTo("unknown_key");
+    }
+
+    @Test
     void roundTripsTextWithPasswordAndSalt() {
         // Given: a GCM key derived from a password and salt.
         MutableClock clock = new MutableClock(START);

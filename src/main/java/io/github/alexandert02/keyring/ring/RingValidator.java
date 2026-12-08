@@ -96,11 +96,13 @@ public final class RingValidator {
                 errors.add(path + ".keys." + key.id() + ".algorithm is decrypt-only and cannot encrypt");
             }
         }
-        for (int i = 0; i < ordered.size(); i++) {
-            RingState.Entry key = ordered.get(i);
-            if (i + 1 < ordered.size() && nonNull(key.decryptUntil())
+        List<RingState.Entry> encryptionKeys = ordered.stream().filter(key -> !key.decryptOnly()).toList();
+        for (int i = 0; i < encryptionKeys.size(); i++) {
+            RingState.Entry key = encryptionKeys.get(i);
+            if (i + 1 < encryptionKeys.size() && nonNull(key.decryptUntil())
                     && nonNull(ring.maxCiphertextLifetime())) {
-                Instant requiredUntil = ordered.get(i + 1).activeFrom().plus(ring.maxCiphertextLifetime());
+                Instant requiredUntil = encryptionKeys.get(i + 1).activeFrom()
+                        .plus(ring.maxCiphertextLifetime());
                 if (key.decryptUntil().isBefore(requiredUntil)) {
                     errors.add(path + ".keys." + key.id() + ".decrypt-until must be at least "
                             + requiredUntil + " to cover max-ciphertext-lifetime");
