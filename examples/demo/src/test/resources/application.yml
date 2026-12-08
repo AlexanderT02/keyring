@@ -1,0 +1,16 @@
+# Test-only keys. Real applications inject key material from a secret manager.
+keyring:
+  reload-interval: 0
+  rings:
+    customer:
+      primary: true
+      keys:
+        1:
+          material:
+            secret: 1osmZqtnik++MwgYUlovNXwQetelsXNWfCV267NomEE=
+    payment:
+      keys:
+        1:
+          ciphertext-encoding: base64-url
+          material:
+            secret: 48oInFo1Glik1IjPQSzzcnG0/QEF6QjWpRL9WtCNGJI=
