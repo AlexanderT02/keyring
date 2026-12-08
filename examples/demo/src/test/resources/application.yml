@@ -14,3 +14,11 @@ keyring:
           ciphertext-encoding: base64-url
           material:
             secret: 48oInFo1Glik1IjPQSzzcnG0/QEF6QjWpRL9WtCNGJI=
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: always

@@ -1,0 +1,17 @@
+# Key material comes from the environment; see the keyring README for rotation.
+keyring:
+  rings:
+    customer:
+      primary: true
+      keys:
+        1:
+          material:
+            secret: ${CUSTOMER_KEY_1}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: always
