@@ -14,6 +14,7 @@ import java.util.Base64;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -101,6 +102,26 @@ class RingValidatorTests {
 
         // Then: the secret length is accepted because the algorithm supports it.
         assertThat(errors).isEmpty();
+    }
+
+    @Test
+    void reusesEncryptorsOfUnchangedKeysOnReload() {
+        // Given: an algorithm that counts how often it derives an encryptor, and a loaded ring.
+        AtomicInteger creations = new AtomicInteger();
+        EncryptionAlgorithm counting = EncryptionAlgorithm.of("aes-gcm", false, material -> {
+            creations.incrementAndGet();
+            return EncryptionAlgorithm.aesGcm().create(material);
+        });
+        RingValidator countingValidator = new RingValidator(new EncryptionAlgorithms(List.of(counting)));
+        KeyringProperties.KeySet ring = ring(Map.of(1, GENERATOR.secretKey(1)));
+        RingSnapshot loaded = countingValidator.validate("customer", ring, null, NOW, Duration.ofDays(7))
+                .requireValid();
+
+        // When: the same definition is reloaded.
+        countingValidator.validate("customer", ring, loaded, NOW, Duration.ofDays(7)).requireValid();
+
+        // Then: the key was derived only once.
+        assertThat(creations).hasValue(1);
     }
 
     @Test

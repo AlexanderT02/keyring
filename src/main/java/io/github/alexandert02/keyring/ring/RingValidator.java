@@ -60,9 +60,11 @@ public final class RingValidator {
             if (isNull(material)) {
                 continue;
             }
+            String fingerprint = fingerprint(algorithmName, material);
             BytesEncryptor encryptor;
             try {
-                encryptor = algorithm.create(material);
+                encryptor = reusableEncryptor(previous, id, fingerprint)
+                        .orElseGet(() -> algorithm.create(material));
             }
             catch (InvalidKeyMaterialException ex) {
                 errors.add(new ValidationIssue(materialPath(keyPath, material), requireNonNullElse(ex.getMessage(),
@@ -75,7 +77,7 @@ public final class RingValidator {
             }
             entries.put(id, new RingSnapshot.Entry(id, algorithmName, algorithm.decryptOnly(),
                     requireNonNullElse(key.ciphertextEncoding(), CiphertextEncoding.BASE64),
-                    encryptor, start, key.decryptUntil(), fingerprint(algorithmName, material)));
+                    encryptor, start, key.decryptUntil(), fingerprint));
         }
 
         RingSnapshot snapshot = new RingSnapshot(name, ring.maxCiphertextLifetime(), entries.values());
@@ -117,6 +119,15 @@ public final class RingValidator {
         }
         errors.add(new ValidationIssue(materialPath, "must have either secret or password and salt"));
         return null;
+    }
+
+    /** Reuses an unchanged key's encryptor, so expensive key derivation does not run on every reload. */
+    private static Optional<BytesEncryptor> reusableEncryptor(@Nullable RingSnapshot previous, int id,
+                                                              String fingerprint) {
+        return Optional.ofNullable(previous)
+                .flatMap(snapshot -> snapshot.findKey(id))
+                .filter(entry -> entry.fingerprint().equals(fingerprint))
+                .map(RingSnapshot.Entry::encryptor);
     }
 
     private static PropertyPath materialPath(PropertyPath.KeyPath path, KeyMaterial material) {

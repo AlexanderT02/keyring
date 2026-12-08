@@ -70,7 +70,7 @@ The encryptor supports both `String` and `byte[]` values. Ciphertext uses an exp
 
 The built-in `aes-gcm` algorithm uses Spring Security's `AesGcmBytesEncryptor`, which does not support additional authenticated data (AAD). The ciphertext header (version and key ID) and the ring name are therefore not cryptographically bound to the encrypted bytes. Tampering with the header still fails authentication, because a different key or a modified payload does not verify. However, a ciphertext from one ring can be decrypted by another ring when both rings contain the same key ID with the same key material. **Never reuse key material across rings** if values must not be accepted outside the ring that produced them.
 
-Password-based keys are derived by Spring Security with PBKDF2-HMAC-SHA256 and 600,000 iterations. This derivation runs whenever a key is validated, which includes every reload, so each password-based key costs noticeable CPU time per reload. Prefer random `secret` keys; use `password` and `salt` only when a password is given by an existing system.
+Password-based keys are derived by Spring Security with PBKDF2-HMAC-SHA256 and 600,000 iterations. The derivation runs once when a key is first loaded; reloads reuse the encryptor of every key whose algorithm and material are unchanged. Prefer random `secret` keys anyway; use `password` and `salt` only when a password is given by an existing system.
 
 ## Rotate keys
 
