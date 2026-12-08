@@ -1,7 +1,6 @@
 package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
-import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
@@ -96,8 +95,7 @@ class KeyringReloaderTests {
 
     private KeyringEncryptor encryptor(KeyringProperties.KeySet ring, MutableClock clock) {
         RingSnapshot state = validator.validate("customer", ring, null, clock.instant(), Duration.ofDays(7)).requireValid();
-        return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics(),
-                CiphertextEncoding.BASE64);
+        return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics());
     }
 
     private KeyringReloader reloader(KeyringEncryptor encryptor,

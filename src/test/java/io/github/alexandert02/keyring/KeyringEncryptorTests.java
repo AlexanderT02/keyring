@@ -128,7 +128,7 @@ class KeyringEncryptorTests {
     void roundTripsWithConfiguredBase64UrlEncoding() {
         // Given: an encryptor configured to use Base64URL for its wire format.
         KeyringEncryptor encryptor = encryptor(new MutableClock(START),
-                Map.of(1, generator.secretKey(1)), null, CiphertextEncoding.BASE64_URL);
+                Map.of(1, keyWithEncoding(1, CiphertextEncoding.BASE64_URL)), null);
 
         // When: ciphertext is encrypted and decrypted with that configuration.
         String actual = encryptor.decrypt(encryptor.encrypt("token value"));
@@ -203,7 +203,7 @@ class KeyringEncryptorTests {
         MutableClock clock = new MutableClock(START);
         KeyringProperties.KeyDefinition key = new KeyringProperties.KeyDefinition("aes-gcm",
                 new KeyringProperties.KeyDefinition.Material(null, "password",
-                        "00112233445566778899aabbccddeeff"), null, null);
+                        "00112233445566778899aabbccddeeff"), CiphertextEncoding.BASE64, null, null);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(1, key), null);
 
         // When: text is encrypted and decrypted.
@@ -220,9 +220,9 @@ class KeyringEncryptorTests {
         String salt = "00112233445566778899aabbccddeeff";
         KeyringProperties.KeyDefinition legacy = new KeyringProperties.KeyDefinition("aes-cbc",
                 new KeyringProperties.KeyDefinition.Material(null, "password", salt),
-                START.plus(Duration.ofDays(1)), null);
+                CiphertextEncoding.BASE64, START.plus(Duration.ofDays(1)), null);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(
-                1, generator.secretKey(1), 2, legacy), null, CiphertextEncoding.BASE64_URL);
+                1, generator.secretKey(1), 2, legacy), null);
         byte[] encrypted = EncryptionAlgorithm.aesCbc().create(new KeyMaterial.Password("password", salt))
                 .encrypt("legacy".getBytes(StandardCharsets.UTF_8));
         byte[] packed = new byte[encrypted.length + 2];
@@ -271,13 +271,14 @@ class KeyringEncryptorTests {
 
     private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.KeyDefinition> keys,
                                        Duration lifetime) {
-        return encryptor(clock, keys, lifetime, CiphertextEncoding.BASE64);
-    }
-
-    private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.KeyDefinition> keys,
-                                       Duration lifetime, CiphertextEncoding encoding) {
         RingSnapshot state = validator.validate("customer", generator.ring(true, lifetime, keys),
                 null, clock.instant(), Duration.ofDays(7)).requireValid();
-        return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics(), encoding);
+        return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics());
+    }
+
+    private KeyringProperties.KeyDefinition keyWithEncoding(int marker, CiphertextEncoding encoding) {
+        KeyringProperties.KeyDefinition key = generator.secretKey(marker);
+        return new KeyringProperties.KeyDefinition(key.algorithm(), key.material(), encoding,
+                key.activeFrom(), key.decryptUntil());
     }
 }

@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring.ring;
 
 import io.github.alexandert02.keyring.config.PropertyPath;
+import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -169,7 +170,8 @@ public final class RingSnapshot {
         return path.keys().key(id);
     }
 
-    public record Entry(int id, String algorithm, boolean decryptOnly, BytesEncryptor encryptor,
+    public record Entry(int id, String algorithm, boolean decryptOnly, CiphertextEncoding ciphertextEncoding,
+                        BytesEncryptor encryptor,
                         Instant activeFrom, @Nullable Instant decryptUntil, String fingerprint) {
 
         public boolean canEncryptAt(Instant now) {

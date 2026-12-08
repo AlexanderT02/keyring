@@ -20,7 +20,6 @@ Until a release is published, run `./mvnw install` in this repository to make th
 keyring:
   reload-interval: 5m
   warn-before: 7d
-  ciphertext-encoding: base64 # base64 (default) or base64-url
   rings:
     customer:
       primary: true
@@ -48,7 +47,7 @@ keyring:
 
 Each name under `rings` is a key set; each numeric entry under `keys` identifies one key. Key material is grouped under `material`: provide either a Base64 AES `secret` containing 16, 24, or 32 bytes, or a `password` and hex `salt` of at least eight bytes. An omitted `active-from` means the Unix epoch, an omitted `algorithm` means `aes-gcm`, and a key set with a single key needs no timestamps. A key ID is an integer from 0 to 255.
 
-`reload-interval` defaults to five minutes; set it to `0` to disable periodic reloads. `warn-before` defaults to seven days. `ciphertext-encoding` defaults to standard Base64; set it to `base64-url` to use URL-safe Base64 without padding. The selected encoding is used consistently for both encryption and decryption, so communicating services must use the same setting.
+`reload-interval` defaults to five minutes; set it to `0` to disable periodic reloads. `warn-before` defaults to seven days. Ciphertext encoding is configured per key under `keyring.rings.<ring>.keys.<id>.ciphertext-encoding`. It defaults to standard Base64; set it to `base64-url` for URL-safe Base64 without padding.
 
 ## Algorithms and validation
 
@@ -64,7 +63,7 @@ public TokenService(@Qualifier("customerEncryptor") KeyringEncryptor customerEnc
 }
 ```
 
-The encryptor supports both `String` and `byte[]` values. Ciphertext is standard Base64 with padding by default and contains a format version, key ID, and encrypted bytes. Set `keyring.ciphertext-encoding: base64-url` to use Base64URL without padding. Decryption uses the configured encoding instead of guessing, so set the same value in every service that exchanges ciphertext. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
+The encryptor supports both `String` and `byte[]` values. Ciphertext contains a format version, key ID, and encrypted bytes. Each key emits the configured representation (standard Base64 with padding by default, or Base64URL without padding). Decryption recognizes either representation, reads the key ID, and uses that key. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
 
 ## Rotate keys
 

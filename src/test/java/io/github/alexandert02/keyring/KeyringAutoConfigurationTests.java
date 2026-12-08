@@ -86,8 +86,8 @@ class KeyringAutoConfigurationTests {
     void usesBase64UrlWhenConfigured() {
         // Given: a ring configured to emit Base64URL ciphertext.
         ApplicationContextRunner configured = contextRunner.withPropertyValues(generator.builder()
-                .ciphertextEncoding(CiphertextEncoding.BASE64_URL)
-                .ring("customer", ring -> ring.secretKey(1))
+                .ring("customer", ring -> ring.key(1,
+                        key -> key.secret(1).ciphertextEncoding(CiphertextEncoding.BASE64_URL)))
                 .propertyValues());
 
         // When: the configured encryptor encrypts a value.

@@ -3,6 +3,7 @@ package io.github.alexandert02.keyring.ring;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
+import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
 
@@ -23,7 +24,6 @@ import org.jspecify.annotations.Nullable;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
-import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
 public final class RingValidator {
@@ -60,6 +60,7 @@ public final class RingValidator {
             String fingerprint = fingerprint(algorithmName, material);
             try {
                 entries.put(id, new RingSnapshot.Entry(id, algorithmName, algorithm.decryptOnly(),
+                        requireNonNullElse(key.ciphertextEncoding(), CiphertextEncoding.BASE64),
                         algorithm.create(material), start, key.decryptUntil(), fingerprint));
             }
             catch (RuntimeException ex) {
@@ -141,7 +142,6 @@ public final class RingValidator {
         public Result {
             errors = List.copyOf(errors);
             warnings = List.copyOf(warnings);
-            snapshot = requireNonNull(snapshot);
             if (errors.isEmpty() != snapshot.isPresent()) {
                 throw new IllegalArgumentException("A snapshot must be present exactly when validation succeeds");
             }

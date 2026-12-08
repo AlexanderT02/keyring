@@ -152,6 +152,7 @@ class RingValidatorTests {
                                                        @Nullable String password, @Nullable String salt,
                                                        @Nullable Instant activeFrom, @Nullable Instant decryptUntil) {
         return new KeyringProperties.KeyDefinition(requireNonNullElse(algorithm, "aes-gcm"),
-                new KeyringProperties.KeyDefinition.Material(secret, password, salt), activeFrom, decryptUntil);
+                new KeyringProperties.KeyDefinition.Material(secret, password, salt),
+                io.github.alexandert02.keyring.crypto.CiphertextEncoding.BASE64, activeFrom, decryptUntil);
     }
 }

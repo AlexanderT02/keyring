@@ -54,10 +54,6 @@ public abstract sealed class PropertyPath {
             return new RingsPath(this);
         }
 
-        public ValuePath ciphertextEncoding() {
-            return new ValuePath(this, "ciphertext-encoding");
-        }
-
         public ValuePath reloadInterval() {
             return new ValuePath(this, "reload-interval");
         }
@@ -113,6 +109,10 @@ public abstract sealed class PropertyPath {
 
         public ValuePath algorithm() {
             return new ValuePath(this, "algorithm");
+        }
+
+        public ValuePath ciphertextEncoding() {
+            return new ValuePath(this, "ciphertext-encoding");
         }
 
         public MaterialPath material() {

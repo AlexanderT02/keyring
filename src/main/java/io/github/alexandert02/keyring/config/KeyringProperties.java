@@ -14,7 +14,6 @@ import static java.util.Objects.nonNull;
 @ConfigurationProperties("keyring")
 public record KeyringProperties(@DefaultValue("PT5M") Duration reloadInterval,
                                 @DefaultValue("P7D") Duration warnBefore,
-                                @DefaultValue("BASE64") CiphertextEncoding ciphertextEncoding,
                                 @DefaultValue Map<String, KeySet> rings) {
 
     public KeyringProperties {
@@ -34,11 +33,13 @@ public record KeyringProperties(@DefaultValue("PT5M") Duration reloadInterval,
     /** Material and lifecycle settings for one key ID. */
     public record KeyDefinition(@DefaultValue("aes-gcm") String algorithm,
                                 @DefaultValue Material material,
+                                @DefaultValue("BASE64") CiphertextEncoding ciphertextEncoding,
                                 @Nullable Instant activeFrom, @Nullable Instant decryptUntil) {
 
         @Override
         public String toString() {
-            return "KeyDefinition[algorithm=" + algorithm + ", activeFrom=" + activeFrom
+            return "KeyDefinition[algorithm=" + algorithm + ", ciphertextEncoding=" + ciphertextEncoding
+                    + ", activeFrom=" + activeFrom
                     + ", decryptUntil=" + decryptUntil + "]";
         }
 

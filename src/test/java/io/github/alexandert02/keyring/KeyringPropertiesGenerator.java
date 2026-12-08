@@ -21,7 +21,7 @@ import static java.util.Objects.requireNonNullElse;
 final class KeyringPropertiesGenerator {
 
     KeyringProperties defaultValues() {
-        return new KeyringProperties(Duration.ofMinutes(5), Duration.ofDays(7), CiphertextEncoding.BASE64, Map.of());
+        return new KeyringProperties(Duration.ofMinutes(5), Duration.ofDays(7), Map.of());
     }
 
     Builder builder() {
@@ -46,19 +46,12 @@ final class KeyringPropertiesGenerator {
         Arrays.fill(bytes, (byte) marker);
         return new KeyringProperties.KeyDefinition("aes-gcm",
                 new KeyringProperties.KeyDefinition.Material(Base64.getEncoder().encodeToString(bytes), null, null),
-                activeFrom, decryptUntil);
+                CiphertextEncoding.BASE64, activeFrom, decryptUntil);
     }
 
     final class Builder {
 
         private final Map<String, RingBuilder> rings = new LinkedHashMap<>();
-        private CiphertextEncoding encoding = CiphertextEncoding.BASE64;
-
-        Builder ciphertextEncoding(CiphertextEncoding value) {
-            encoding = value;
-            return this;
-        }
-
         Builder ring(String name, Consumer<RingBuilder> configure) {
             RingBuilder ring = new RingBuilder();
             configure.accept(ring);
@@ -70,14 +63,11 @@ final class KeyringPropertiesGenerator {
             Map<String, KeyringProperties.KeySet> builtRings = new LinkedHashMap<>();
             rings.forEach((name, ring) -> builtRings.put(name, ring.build()));
             KeyringProperties defaults = defaultValues();
-            return new KeyringProperties(defaults.reloadInterval(), defaults.warnBefore(), encoding, builtRings);
+            return new KeyringProperties(defaults.reloadInterval(), defaults.warnBefore(), builtRings);
         }
 
         String[] propertyValues() {
             List<String> values = new ArrayList<>();
-            values.add(PropertyPath.keyring().ciphertextEncoding() + "="
-                    + encoding.name().toLowerCase(java.util.Locale.ROOT)
-                    .replace('_', '-'));
             rings.forEach((name, builder) -> {
                 KeyringProperties.KeySet ring = builder.build();
                 PropertyPath.RingPath ringPath = PropertyPath.keyring().rings().ring(name);
@@ -86,6 +76,10 @@ final class KeyringPropertiesGenerator {
                 ring.keys().forEach((id, key) -> {
                     PropertyPath.KeyPath keyPath = ringPath.keys().key(id);
                     addIfPresent(values, keyPath.algorithm(), key.algorithm());
+                    if (key.ciphertextEncoding() != CiphertextEncoding.BASE64) {
+                        addIfPresent(values, keyPath.ciphertextEncoding(), key.ciphertextEncoding().name()
+                                .toLowerCase(java.util.Locale.ROOT).replace('_', '-'));
+                    }
                     addIfPresent(values, keyPath.material().secret(), key.material().secret());
                     addIfPresent(values, keyPath.material().password(), key.material().password());
                     addIfPresent(values, keyPath.material().salt(), key.material().salt());
@@ -147,9 +141,15 @@ final class KeyringPropertiesGenerator {
         private @Nullable String salt;
         private @Nullable Instant activeFrom;
         private @Nullable Instant decryptUntil;
+        private CiphertextEncoding ciphertextEncoding = CiphertextEncoding.BASE64;
 
         KeyBuilder algorithm(String value) {
             algorithm = value;
+            return this;
+        }
+
+        KeyBuilder ciphertextEncoding(CiphertextEncoding value) {
+            ciphertextEncoding = value;
             return this;
         }
 
@@ -184,7 +184,8 @@ final class KeyringPropertiesGenerator {
 
         KeyringProperties.KeyDefinition build() {
             return new KeyringProperties.KeyDefinition(requireNonNullElse(algorithm, "aes-gcm"),
-                    new KeyringProperties.KeyDefinition.Material(secret, password, salt), activeFrom, decryptUntil);
+                    new KeyringProperties.KeyDefinition.Material(secret, password, salt), ciphertextEncoding,
+                    activeFrom, decryptUntil);
         }
     }
 }

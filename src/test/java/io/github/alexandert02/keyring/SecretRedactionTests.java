@@ -19,7 +19,8 @@ class SecretRedactionTests {
         String password = "private-password";
         String salt = "0011223344556677";
         KeyringProperties.KeyDefinition propertyKey = new KeyringProperties.KeyDefinition("aes-gcm",
-                new KeyringProperties.KeyDefinition.Material(secret, password, salt), null, null);
+                new KeyringProperties.KeyDefinition.Material(secret, password, salt),
+                io.github.alexandert02.keyring.crypto.CiphertextEncoding.BASE64, null, null);
         KeyringProperties properties = generator.builder()
                 .ring("customer", ring -> ring.key(1, propertyKey)).build();
         KeyMaterial.Secret secretMaterial = new KeyMaterial.Secret(new SecretKeySpec(new byte[32], "AES"));
