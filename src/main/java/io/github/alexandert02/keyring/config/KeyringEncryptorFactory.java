@@ -1,5 +1,6 @@
 package io.github.alexandert02.keyring.config;
 
+import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
@@ -23,11 +24,13 @@ final class KeyringEncryptorFactory {
     private final Map<String, RingSnapshot> initialStates;
     private final Clock clock;
     private final KeyringMetrics metrics;
+    private final CiphertextEncoding encoding;
 
     KeyringEncryptorFactory(KeyringProperties properties, KeyringSource source, RingValidator validator,
                             Clock clock, KeyringMetrics metrics) {
         this.clock = clock;
         this.metrics = metrics;
+        this.encoding = properties.ciphertextEncoding();
 
         Map<String, KeyringProperties.Ring> definitions = source.load();
         if (!definitions.keySet().equals(properties.rings().keySet())) {
@@ -46,6 +49,6 @@ final class KeyringEncryptorFactory {
 
     KeyringEncryptor create(String name) {
         return new KeyringEncryptor(name,
-                requireNonNull(initialStates.get(name), "Unknown ring: " + name), clock, metrics);
+                requireNonNull(initialStates.get(name), "Unknown ring: " + name), clock, metrics, encoding);
     }
 }

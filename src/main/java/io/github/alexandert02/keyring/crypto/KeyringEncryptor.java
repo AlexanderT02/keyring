@@ -7,7 +7,6 @@ import io.github.alexandert02.keyring.ring.RingSnapshot.Entry;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.util.Base64;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
@@ -19,12 +18,19 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
     private final String ring;
     private final Clock clock;
     private final KeyringMetrics metrics;
+    private final CiphertextEncoding encoding;
     private final AtomicReference<RingSnapshot> snapshot;
 
     public KeyringEncryptor(String ring, RingSnapshot initialState, Clock clock, KeyringMetrics metrics) {
+        this(ring, initialState, clock, metrics, CiphertextEncoding.BASE64);
+    }
+
+    public KeyringEncryptor(String ring, RingSnapshot initialState, Clock clock, KeyringMetrics metrics,
+                            CiphertextEncoding encoding) {
         this.ring = ring;
         this.clock = clock;
         this.metrics = metrics;
+        this.encoding = encoding;
         snapshot = new AtomicReference<>(initialState);
         metrics.updateKnownKeys(ring, initialState);
     }
@@ -52,14 +58,14 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
         packed[1] = (byte) active.id();
         System.arraycopy(encrypted, 0, packed, 2, encrypted.length);
         metrics.recordEncrypt(ring, active.id(), active.algorithm());
-        return Base64.getUrlEncoder().withoutPadding().encode(packed);
+        return encoding.encode(packed);
     }
 
     @Override
     public byte[] decrypt(byte[] ciphertext) {
         byte[] packed;
         try {
-            packed = Base64.getUrlDecoder().decode(ciphertext);
+            packed = CiphertextEncoding.decode(ciphertext);
         }
         catch (IllegalArgumentException ex) {
             throw rejected("malformed");

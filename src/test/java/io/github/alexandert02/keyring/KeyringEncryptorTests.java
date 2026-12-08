@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.InvalidCiphertextException;
@@ -56,7 +57,7 @@ class KeyringEncryptorTests {
 
         // When: the clock reaches the activation time.
         clock.set(SWITCH);
-        byte[] packed = Base64.getUrlDecoder().decode(encryptor.encrypt("value"));
+        byte[] packed = Base64.getDecoder().decode(encryptor.encrypt("value"));
 
         // Then: encryption uses the new key ID.
         assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(2);
@@ -96,6 +97,34 @@ class KeyringEncryptorTests {
     }
 
     @Test
+    void emitsStandardBase64ByDefault() {
+        // Given: an encryptor using the default ciphertext encoding.
+        KeyringEncryptor encryptor = encryptor(new MutableClock(START),
+                Map.of(1, generator.secretKey(1)), null);
+
+        // When: a value is encrypted.
+        byte[] ciphertext = encryptor.encrypt(new byte[0]);
+        if (CiphertextEncoding.decode(ciphertext).length % 3 == 0) {
+            ciphertext = encryptor.encrypt(new byte[1]);
+        }
+
+        // Then: the output is canonical standard Base64.
+        assertThat(ciphertext).isEqualTo(Base64.getEncoder().encode(Base64.getDecoder().decode(ciphertext)));
+    }
+
+    @Test
+    void acceptsExistingBase64UrlCiphertext() {
+        // Given: a Base64URL value containing URL-specific alphabet characters.
+        byte[] ciphertext = "-_8".getBytes(StandardCharsets.US_ASCII);
+
+        // When: it is decoded for decryption.
+        byte[] actual = CiphertextEncoding.decode(ciphertext);
+
+        // Then: the previous wire format remains readable.
+        assertThat(actual).containsExactly((byte) 0xfb, (byte) 0xff);
+    }
+
+    @Test
     void selectsLatestNonExpiredKey() {
         // Given: a newer key that expires while an older key remains decryptable.
         MutableClock clock = new MutableClock(START);
@@ -105,7 +134,7 @@ class KeyringEncryptorTests {
 
         // When: encryption happens after the newer key expires.
         clock.set(SWITCH.plus(Duration.ofHours(1)));
-        byte[] packed = Base64.getUrlDecoder().decode(encryptor.encrypt("value"));
+        byte[] packed = Base64.getDecoder().decode(encryptor.encrypt("value"));
 
         // Then: the ring selects the latest key that is still eligible.
         assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(1);
@@ -203,12 +232,12 @@ class KeyringEncryptorTests {
         KeyringEncryptor encryptor = encryptor(new MutableClock(START),
                 Map.of(1, generator.secretKey(1)), null);
         byte[] ciphertext = encryptor.encrypt("value".getBytes(StandardCharsets.UTF_8));
-        byte[] packed = Base64.getUrlDecoder().decode(ciphertext);
+        byte[] packed = Base64.getDecoder().decode(ciphertext);
         packed[packed.length - 1] ^= 1;
 
         // When: the altered value is decrypted.
         // Then: authentication fails.
-        assertThatThrownBy(() -> encryptor.decrypt(Base64.getUrlEncoder().withoutPadding().encode(packed)))
+        assertThatThrownBy(() -> encryptor.decrypt(Base64.getEncoder().encode(packed)))
                 .isInstanceOf(InvalidCiphertextException.class)
                 .extracting("reason")
                 .isEqualTo("authentication_failed");
@@ -216,8 +245,13 @@ class KeyringEncryptorTests {
 
     private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.Key> keys,
                                        Duration lifetime) {
+        return encryptor(clock, keys, lifetime, CiphertextEncoding.BASE64);
+    }
+
+    private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.Key> keys,
+                                       Duration lifetime, CiphertextEncoding encoding) {
         RingSnapshot state = validator.validate("customer", generator.ring(true, lifetime, keys),
                 null, clock.instant(), Duration.ofDays(7)).requireValid();
-        return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics());
+        return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics(), encoding);
     }
 }

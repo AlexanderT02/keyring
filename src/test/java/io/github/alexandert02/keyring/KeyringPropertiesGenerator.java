@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -18,7 +19,7 @@ import static java.util.Objects.nonNull;
 final class KeyringPropertiesGenerator {
 
     KeyringProperties defaultValues() {
-        return new KeyringProperties(Duration.ofMinutes(5), Duration.ofDays(7), Map.of());
+        return new KeyringProperties(Duration.ofMinutes(5), Duration.ofDays(7), CiphertextEncoding.BASE64, Map.of());
     }
 
     Builder builder() {
@@ -48,6 +49,12 @@ final class KeyringPropertiesGenerator {
     final class Builder {
 
         private final Map<String, RingBuilder> rings = new LinkedHashMap<>();
+        private CiphertextEncoding encoding = CiphertextEncoding.BASE64;
+
+        Builder ciphertextEncoding(CiphertextEncoding value) {
+            encoding = value;
+            return this;
+        }
 
         Builder ring(String name, Consumer<RingBuilder> configure) {
             RingBuilder ring = new RingBuilder();
@@ -59,11 +66,13 @@ final class KeyringPropertiesGenerator {
         KeyringProperties build() {
             Map<String, KeyringProperties.Ring> builtRings = new LinkedHashMap<>();
             rings.forEach((name, ring) -> builtRings.put(name, ring.build()));
-            return new KeyringProperties(null, null, builtRings);
+            return new KeyringProperties(null, null, encoding, builtRings);
         }
 
         String[] propertyValues() {
             List<String> values = new ArrayList<>();
+            values.add("keyring.ciphertext-encoding=" + encoding.name().toLowerCase(java.util.Locale.ROOT)
+                    .replace('_', '-'));
             rings.forEach((name, builder) -> {
                 KeyringProperties.Ring ring = builder.build();
                 String ringPath = "keyring.rings." + name;

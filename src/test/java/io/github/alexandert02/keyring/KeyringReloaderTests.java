@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
@@ -44,7 +45,7 @@ class KeyringReloaderTests {
         // When: the new source is loaded and the switch time arrives.
         reloader.reload();
         clock.set(SWITCH);
-        byte[] packed = Base64.getUrlDecoder().decode(encryptor.encrypt("value"));
+        byte[] packed = Base64.getDecoder().decode(encryptor.encrypt("value"));
 
         // Then: the existing bean uses the successor key.
         assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(2);
@@ -76,7 +77,8 @@ class KeyringReloaderTests {
 
     private KeyringEncryptor encryptor(KeyringProperties.Ring ring, MutableClock clock) {
         RingSnapshot state = validator.validate("customer", ring, null, clock.instant(), Duration.ofDays(7)).requireValid();
-        return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics());
+        return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics(),
+                CiphertextEncoding.BASE64);
     }
 
     private KeyringReloader reloader(KeyringEncryptor encryptor,

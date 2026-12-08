@@ -2,6 +2,7 @@ package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringAutoConfiguration;
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
@@ -13,6 +14,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -80,6 +82,28 @@ class KeyringAutoConfigurationTests {
     }
 
     @Test
+    void usesBase64UrlWhenConfigured() {
+        // Given: a ring configured to emit Base64URL ciphertext.
+        ApplicationContextRunner configured = contextRunner.withPropertyValues(generator.builder()
+                .ciphertextEncoding(CiphertextEncoding.BASE64_URL)
+                .ring("customer", ring -> ring.secretKey(1))
+                .propertyValues());
+
+        // When: the configured encryptor encrypts a value.
+        configured.run(context -> {
+            KeyringEncryptor encryptor = context.getBean(KeyringEncryptor.class);
+            byte[] ciphertext = encryptor.encrypt(new byte[0]);
+            if (CiphertextEncoding.decode(ciphertext).length % 3 == 0) {
+                ciphertext = encryptor.encrypt(new byte[1]);
+            }
+
+            // Then: its output is canonical Base64URL without padding.
+            assertThat(ciphertext).isEqualTo(Base64.getUrlEncoder().withoutPadding()
+                    .encode(Base64.getUrlDecoder().decode(ciphertext)));
+        });
+    }
+
+    @Test
     void createsNoEncryptorWithoutRings() {
         // Given: no ring is configured.
         // When: auto-configuration creates the application context.
@@ -142,7 +166,7 @@ class KeyringAutoConfigurationTests {
 
         // When: the context starts and encrypts a value.
         configured.run(context -> {
-            byte[] packed = java.util.Base64.getUrlDecoder().decode(
+            byte[] packed = java.util.Base64.getDecoder().decode(
                     context.getBean(KeyringEncryptor.class).encrypt("value"));
 
             // Then: the custom source's key is selected.

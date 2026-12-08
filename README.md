@@ -49,7 +49,7 @@ public TokenService(@Qualifier("customerEncryptor") KeyringEncryptor customerEnc
 }
 ```
 
-The encryptor supports both `String` and `byte[]` values. Ciphertext is Base64URL without padding and contains a format version, key ID, and encrypted bytes. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
+The encryptor supports both `String` and `byte[]` values. Ciphertext is standard Base64 with padding by default and contains a format version, key ID, and encrypted bytes. Set `keyring.ciphertext-encoding: base64-url` to emit Base64URL without padding. Decryption accepts both encodings, including ciphertext produced by earlier versions. When rolling out this change across services, keep `base64-url` configured until every service can read standard Base64. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
 
 ## Rotate keys
 
