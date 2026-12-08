@@ -1,6 +1,6 @@
 # Keyring Spring Boot Starter
 
-Keyring provides named key rings for encrypting values shared between Spring Boot services. It supports scheduled key activation, safe reloads, and optional Micrometer metrics. It uses Java 25 and Spring Boot 4.2.
+Keyring is a Spring Boot 4.2 starter for encrypting values shared between services. It provides named encryptors, scheduled key activation and reload, validation that protects key rotation, built-in AES-GCM encryption and legacy AES-CBC decryption, custom key and algorithm sources, and optional Micrometer metrics. It targets Java 25.
 
 ## Install
 
@@ -20,26 +20,38 @@ Until a release is published, run `./mvnw install` in this repository to make th
 keyring:
   reload-interval: 5m
   warn-before: 7d
+  ciphertext-encoding: base64 # base64 (default) or base64-url
   rings:
     customer:
       primary: true
       max-ciphertext-lifetime: 1h
       keys:
         1:
+          algorithm: aes-gcm
           secret: ${CUSTOMER_KEY_1}
           active-from: 2026-01-01T00:00:00Z
           decrypt-until: 2026-12-11T00:00:00Z
         2:
+          algorithm: aes-gcm
           secret: ${CUSTOMER_KEY_2}
           active-from: 2026-12-10T00:00:00Z
     payment:
       keys:
         1:
+          algorithm: aes-gcm
           password: ${PAYMENT_PASSWORD}
           salt: ${PAYMENT_SALT}
 ```
 
 An omitted `active-from` means the Unix epoch. An omitted `algorithm` means `aes-gcm`. A ring with a single key needs no timestamps. A key ID is an integer from 0 to 255. Each key needs either a 32-byte Base64 secret or a password and a hex salt of at least eight bytes.
+
+`reload-interval` defaults to five minutes; set it to `0` to disable periodic reloads. `warn-before` defaults to seven days. `ciphertext-encoding` defaults to standard Base64 and also accepts `base64-url` (URL-safe Base64 without padding). Decryption accepts either encoding.
+
+## Algorithms and validation
+
+The built-in `aes-gcm` algorithm encrypts and decrypts with a 32-byte secret or a password and salt. The built-in `aes-cbc` algorithm is decrypt-only and accepts password plus salt for legacy ciphertexts. A decrypt-only key cannot be selected for encryption. Applications can add an `EncryptionAlgorithm` bean; duplicate algorithm names are rejected.
+
+At startup and on reload, the starter checks key IDs, key material, algorithm names, activation times, expiration times, active-key coverage, and the configured ciphertext lifetime. Reloads also reject a change to the algorithm or material of an existing key ID. Error messages include the relevant property path. Key material is omitted from property and key-material string representations and is not included in reload failure logs.
 
 Inject the encryptor by its bean name or with `@Qualifier`:
 
@@ -74,7 +86,7 @@ For emergency rotation after a leaked key, add a new key with `active-from` set 
 
 Ring names are fixed at startup, while their keys are reloaded every five minutes by default. Set `reload-interval: 0` to disable periodic reloads. A failed reload keeps the previous state. Invalid initial configuration prevents the application from starting. All validation errors identify the affected `keyring.rings` property path.
 
-The default `PropertiesKeyringSource` rebinds `keyring.rings` from the Spring environment on every load. To use Vault or a cloud secret manager, provide your own `KeyringSource` bean. Configure the ring names in properties so the starter can register their encryptor beans; the custom source supplies their current definitions. External source implementations are not included.
+The default `PropertiesKeyringSource` rebinds `keyring.rings` from the Spring environment on every load. Ring names are fixed at startup so the starter can register one encryptor bean per ring; a custom source can update the ring definitions and keys, but cannot add or remove ring names. To use Vault or a cloud secret manager, provide your own `KeyringSource` bean. External source implementations are not included.
 
 ```java
 @Bean
