@@ -6,7 +6,7 @@ import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
-import io.github.alexandert02.keyring.ring.ValidationIssue;
+import io.github.alexandert02.keyring.config.ValidationIssue;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;

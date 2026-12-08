@@ -1,8 +1,10 @@
-package io.github.alexandert02.keyring.crypto;
+package io.github.alexandert02.keyring;
 
+import io.github.alexandert02.keyring.crypto.Ciphertext;
+import io.github.alexandert02.keyring.crypto.InvalidCiphertextException;
 import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
-import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
+import io.github.alexandert02.keyring.config.KeyringConfigurationException;
 import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingSnapshot.Entry;
 
@@ -35,7 +37,7 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
         return snapshot.get();
     }
 
-    public void replaceSnapshot(RingSnapshot next) {
+    void replaceSnapshot(RingSnapshot next) {
         snapshot.set(next);
         metrics.updateKnownKeys(ring, next);
     }

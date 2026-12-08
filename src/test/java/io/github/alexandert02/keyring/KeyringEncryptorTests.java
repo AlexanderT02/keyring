@@ -6,7 +6,6 @@ import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.InvalidCiphertextException;
-import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
 import io.github.alexandert02.keyring.metrics.NoOpKeyringMetrics;
 import io.github.alexandert02.keyring.ring.RingSnapshot;

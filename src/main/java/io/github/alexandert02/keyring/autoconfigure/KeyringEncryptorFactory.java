@@ -1,8 +1,10 @@
-package io.github.alexandert02.keyring.config;
+package io.github.alexandert02.keyring.autoconfigure;
 
-import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
+import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.PropertyPath;
+import io.github.alexandert02.keyring.KeyringEncryptor;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
-import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
+import io.github.alexandert02.keyring.config.KeyringConfigurationException;
 import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
 import io.github.alexandert02.keyring.source.KeyringSource;

@@ -1,6 +1,5 @@
 package io.github.alexandert02.keyring.metrics;
 
-import io.github.alexandert02.keyring.config.KeyringAutoConfiguration;
 import io.github.alexandert02.keyring.ring.RingSnapshot;
 import java.time.Clock;
 import java.time.Duration;
@@ -14,12 +13,6 @@ import io.micrometer.core.instrument.MultiGauge;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.TimeGauge;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.context.annotation.Bean;
 
 import static java.util.Objects.isNull;
 
@@ -85,18 +78,5 @@ public final class MicrometerKeyringMetrics implements KeyringMetrics {
         return state.activeKeyAt(now)
                 .map(active -> (double) Math.max(0, Duration.between(active.activeFrom(), now).toSeconds()))
                 .orElse(Double.NaN);
-    }
-
-    @AutoConfiguration(before = KeyringAutoConfiguration.class,
-            afterName = "org.springframework.boot.micrometer.metrics.autoconfigure.MetricsAutoConfiguration")
-    @ConditionalOnClass(name = "io.micrometer.core.instrument.MeterRegistry")
-    @ConditionalOnBean(MeterRegistry.class)
-    public static class Configuration {
-
-        @Bean
-        @ConditionalOnMissingBean(KeyringMetrics.class)
-        KeyringMetrics micrometerKeyringMetrics(MeterRegistry registry, ObjectProvider<Clock> clock) {
-            return new MicrometerKeyringMetrics(registry, clock.getIfAvailable(Clock::systemUTC));
-        }
     }
 }

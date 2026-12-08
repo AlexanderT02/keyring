@@ -1,6 +1,5 @@
 package io.github.alexandert02.keyring.crypto;
 
-import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
 
 import java.util.function.Function;
 import org.springframework.security.crypto.encrypt.AesCbcBytesEncryptor;
@@ -51,7 +50,7 @@ public interface EncryptionAlgorithm {
         return of("aes-cbc", true, material -> switch (material) {
             case KeyMaterial.Password(var password, var salt) ->
                     AesCbcBytesEncryptor.withPassword(password, salt).build();
-            case KeyMaterial.Secret(_) -> throw new KeyringConfigurationException(
+            case KeyMaterial.Secret(_) -> throw new IllegalArgumentException(
                     "aes-cbc requires password and salt");
         });
     }

@@ -3,7 +3,6 @@ package io.github.alexandert02.keyring;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
-import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.encrypt.AesGcmBytesEncryptor;
@@ -59,7 +58,7 @@ class EncryptionAlgorithmsTests {
 
         // Then: registration fails with the duplicate name.
         assertThatThrownBy(() -> new EncryptionAlgorithms(List.of(first, duplicate)))
-                .isInstanceOf(KeyringConfigurationException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Duplicate encryption algorithm: aes-gcm");
     }
 

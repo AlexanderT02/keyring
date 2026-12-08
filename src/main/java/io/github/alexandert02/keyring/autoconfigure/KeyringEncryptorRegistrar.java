@@ -1,6 +1,8 @@
-package io.github.alexandert02.keyring.config;
+package io.github.alexandert02.keyring.autoconfigure;
 
-import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
+import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.PropertyPath;
+import io.github.alexandert02.keyring.KeyringEncryptor;
 import java.util.Map;
 import org.springframework.beans.factory.BeanRegistrar;
 import org.springframework.beans.factory.BeanRegistry;

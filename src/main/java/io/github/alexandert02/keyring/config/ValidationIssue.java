@@ -1,6 +1,5 @@
-package io.github.alexandert02.keyring.ring;
+package io.github.alexandert02.keyring.config;
 
-import io.github.alexandert02.keyring.config.PropertyPath;
 
 import static java.util.Objects.requireNonNull;
 

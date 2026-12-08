@@ -1,5 +1,7 @@
 package io.github.alexandert02.keyring.ring;
 
+import io.github.alexandert02.keyring.config.KeyringConfigurationException;
+import io.github.alexandert02.keyring.config.ValidationIssue;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;

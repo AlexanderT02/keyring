@@ -1,7 +1,7 @@
 package io.github.alexandert02.keyring.health;
 
-import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
-import io.github.alexandert02.keyring.ring.KeyringReloader;
+import io.github.alexandert02.keyring.KeyringEncryptor;
+import io.github.alexandert02.keyring.KeyringReloader;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.LinkedHashMap;

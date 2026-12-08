@@ -1,11 +1,11 @@
 package io.github.alexandert02.keyring;
 
-import io.github.alexandert02.keyring.config.KeyringAutoConfiguration;
+import io.github.alexandert02.keyring.autoconfigure.KeyringAutoConfiguration;
+import io.github.alexandert02.keyring.autoconfigure.KeyringMetricsAutoConfiguration;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.Ciphertext;
 import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
-import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.metrics.MicrometerKeyringMetrics;
@@ -116,7 +116,7 @@ class KeyringAutoConfigurationTests {
     void usesMicrometerWhenRegistryIsAvailable() {
         // Given: a MeterRegistry and one configured ring.
         ApplicationContextRunner configured = contextRunner
-                .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
+                .withConfiguration(AutoConfigurations.of(KeyringMetricsAutoConfiguration.class))
                 .withUserConfiguration(RegistryConfiguration.class)
                 .withPropertyValues(generator.builder()
                         .ring("customer", ring -> ring.secretKey(1)).propertyValues());
@@ -135,7 +135,7 @@ class KeyringAutoConfigurationTests {
     void usesNoOpMetricsWithoutMicrometer() {
         // Given: Micrometer is absent from the application classpath.
         ApplicationContextRunner configured = contextRunner
-                .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
+                .withConfiguration(AutoConfigurations.of(KeyringMetricsAutoConfiguration.class))
                 .withClassLoader(new FilteredClassLoader(MeterRegistry.class))
                 .withPropertyValues(generator.builder()
                         .ring("customer", ring -> ring.secretKey(1)).propertyValues());
@@ -241,7 +241,7 @@ class KeyringAutoConfigurationTests {
         // Given: an application-provided metrics implementation.
         KeyringMetrics provided = new NoOpKeyringMetrics();
         ApplicationContextRunner configured = contextRunner
-                .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
+                .withConfiguration(AutoConfigurations.of(KeyringMetricsAutoConfiguration.class))
                 .withUserConfiguration(RegistryConfiguration.class)
                 .withBean(KeyringMetrics.class, () -> provided);
 

@@ -1,6 +1,8 @@
-package io.github.alexandert02.keyring.ring;
+package io.github.alexandert02.keyring;
 
+import io.github.alexandert02.keyring.config.KeyringConfigurationException;
 import io.github.alexandert02.keyring.config.PropertyPath;
+import io.github.alexandert02.keyring.config.ValidationIssue;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

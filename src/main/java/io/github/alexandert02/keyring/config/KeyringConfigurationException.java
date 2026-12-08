@@ -1,4 +1,4 @@
-package io.github.alexandert02.keyring.ring;
+package io.github.alexandert02.keyring.config;
 
 import java.util.List;
 

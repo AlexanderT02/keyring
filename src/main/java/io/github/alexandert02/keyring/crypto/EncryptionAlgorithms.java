@@ -1,6 +1,5 @@
 package io.github.alexandert02.keyring.crypto;
 
-import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -25,10 +24,10 @@ public final class EncryptionAlgorithms {
             EncryptionAlgorithm registered = requireNonNull(algorithm);
             String name = requireNonNull(registered.name());
             if (name.isBlank()) {
-                throw new KeyringConfigurationException("Encryption algorithm names must not be blank");
+                throw new IllegalArgumentException("Encryption algorithm names must not be blank");
             }
             if (nonNull(byName.putIfAbsent(name, registered))) {
-                throw new KeyringConfigurationException("Duplicate encryption algorithm: " + name);
+                throw new IllegalArgumentException("Duplicate encryption algorithm: " + name);
             }
         }
         algorithms = Collections.unmodifiableMap(byName);
