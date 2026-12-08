@@ -40,18 +40,18 @@ public interface EncryptionAlgorithm {
 
     static EncryptionAlgorithm aesGcm() {
         return of("aes-gcm", false, material -> switch (material) {
-            case KeyMaterial.Secret secret -> AesGcmBytesEncryptor.withSecretKey(secret.key()).build();
-            case KeyMaterial.Password password ->
-                    AesGcmBytesEncryptor.withPassword(password.password(), password.salt()).build();
+            case KeyMaterial.Secret(var key) -> AesGcmBytesEncryptor.withSecretKey(key).build();
+            case KeyMaterial.Password(var password, var salt) ->
+                    AesGcmBytesEncryptor.withPassword(password, salt).build();
         });
     }
 
     static EncryptionAlgorithm aesCbc() {
         // CBC is retained solely to decrypt legacy ciphertexts.
         return of("aes-cbc", true, material -> switch (material) {
-            case KeyMaterial.Password password ->
-                    AesCbcBytesEncryptor.withPassword(password.password(), password.salt()).build();
-            case KeyMaterial.Secret ignored -> throw new KeyringConfigurationException(
+            case KeyMaterial.Password(var password, var salt) ->
+                    AesCbcBytesEncryptor.withPassword(password, salt).build();
+            case KeyMaterial.Secret(_) -> throw new KeyringConfigurationException(
                     "aes-cbc requires password and salt");
         });
     }
