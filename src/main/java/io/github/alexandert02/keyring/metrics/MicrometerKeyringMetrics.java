@@ -6,7 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
-import static java.util.Objects.nonNull;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import io.micrometer.core.instrument.Meter;
@@ -25,7 +25,7 @@ public final class MicrometerKeyringMetrics implements KeyringMetrics {
 
     private final MeterRegistry registry;
     private final Clock clock;
-    private final Map<String, MultiGauge> knownGauges = new ConcurrentHashMap<>();
+    private final Set<String> ageGauges = ConcurrentHashMap.newKeySet();
     private final Map<String, RingState> states = new ConcurrentHashMap<>();
 
     public MicrometerKeyringMetrics(MeterRegistry registry, Clock clock) {
@@ -56,20 +56,18 @@ public final class MicrometerKeyringMetrics implements KeyringMetrics {
     }
 
     @Override
-    public void updateKnownKeys(String ring, RingState state) {
-        RingState previous = states.put(ring, state);
-        MultiGauge gauge = knownGauges.computeIfAbsent(ring, name -> {
-            TimeGauge.builder("keyring.active.key.age", name, TimeUnit.SECONDS,
-                            ignored -> activeAgeSeconds(name))
-                    .tag("ring", name)
+    public synchronized void updateKnownKeys(String ring, RingState state) {
+        states.put(ring, state);
+        if (ageGauges.add(ring)) {
+            TimeGauge.builder("keyring.active.key.age", ring, TimeUnit.SECONDS,
+                            ignored -> activeAgeSeconds(ring))
+                    .tag("ring", ring)
                     .register(registry);
-            return MultiGauge.builder("keyring.key.known").tag("ring", name).register(registry);
-        });
-        if (nonNull(previous)) {
-            for (Meter meter : registry.find("keyring.key.known").tag("ring", ring).meters()) {
-                registry.remove(meter);
-            }
         }
+        for (Meter meter : registry.find("keyring.key.known").tag("ring", ring).meters()) {
+            registry.remove(meter);
+        }
+        MultiGauge gauge = MultiGauge.builder("keyring.key.known").tag("ring", ring).register(registry);
         gauge.register(state.entries().stream()
                 .map(key -> MultiGauge.Row.of(Tags.of("key", Integer.toString(key.id()),
                         "algorithm", key.algorithm()), 1))
