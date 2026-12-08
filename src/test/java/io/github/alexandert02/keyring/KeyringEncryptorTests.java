@@ -5,6 +5,7 @@ import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.InvalidCiphertextException;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
+import io.github.alexandert02.keyring.crypto.KeyMaterial;
 import io.github.alexandert02.keyring.metrics.NoOpKeyringMetrics;
 import io.github.alexandert02.keyring.ring.RingState;
 import io.github.alexandert02.keyring.ring.RingValidator;
@@ -18,6 +19,8 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Test;
 
 class KeyringEncryptorTests {
@@ -90,6 +93,76 @@ class KeyringEncryptorTests {
 
         // Then: the original bytes are recovered.
         assertThat(actual).isEqualTo(expected);
+    }
+
+    @Test
+    void roundTripsTextWithPasswordAndSalt() {
+        // Given: a GCM key derived from a password and salt.
+        MutableClock clock = new MutableClock(START);
+        KeyringProperties.Key key = new KeyringProperties.Key("aes-gcm", null, "password",
+                "00112233445566778899aabbccddeeff", null, null);
+        KeyringEncryptor encryptor = encryptor(clock, Map.of(1, key), null);
+
+        // When: text is encrypted and decrypted.
+        String actual = encryptor.decrypt(encryptor.encrypt("password value"));
+
+        // Then: the original text is recovered.
+        assertThat(actual).isEqualTo("password value");
+    }
+
+    @Test
+    void decryptsLegacyCbcAlongsideActiveGcm() {
+        // Given: a decrypt-only CBC key and an active GCM key in the same ring.
+        MutableClock clock = new MutableClock(START);
+        String salt = "00112233445566778899aabbccddeeff";
+        KeyringProperties.Key legacy = new KeyringProperties.Key("aes-cbc", null, "password", salt,
+                START.plus(Duration.ofDays(1)), null);
+        KeyringEncryptor encryptor = encryptor(clock, Map.of(
+                1, generator.secretKey(1, null, null), 2, legacy), null);
+        byte[] encrypted = EncryptionAlgorithm.aesCbc().create(new KeyMaterial.Password("password", salt))
+                .encrypt("legacy".getBytes(StandardCharsets.UTF_8));
+        byte[] packed = new byte[encrypted.length + 2];
+        packed[0] = 1;
+        packed[1] = 2;
+        System.arraycopy(encrypted, 0, packed, 2, encrypted.length);
+
+        // When: the CBC ciphertext is decrypted before its active-from.
+        String actual = encryptor.decrypt(Base64.getUrlEncoder().withoutPadding().encodeToString(packed));
+
+        // Then: the legacy value is recovered.
+        assertThat(actual).isEqualTo("legacy");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'', malformed", "!, malformed", "AgEBAQ, unknown_version", "AQMBAQ, unknown_key"})
+    void rejectsMalformedOrUnknownCiphertext(String ciphertext, String expectedReason) {
+        // Given: a ring with one active key.
+        KeyringEncryptor encryptor = encryptor(new MutableClock(START),
+                Map.of(1, generator.secretKey(1, null, null)), null);
+
+        // When: an invalid ciphertext is decrypted.
+        // Then: its specific rejection reason is reported.
+        assertThatThrownBy(() -> encryptor.decrypt(ciphertext))
+                .isInstanceOf(InvalidCiphertextException.class)
+                .extracting("reason")
+                .isEqualTo(expectedReason);
+    }
+
+    @Test
+    void rejectsTamperedCiphertext() {
+        // Given: a valid encrypted value with an altered authentication tag.
+        KeyringEncryptor encryptor = encryptor(new MutableClock(START),
+                Map.of(1, generator.secretKey(1, null, null)), null);
+        byte[] ciphertext = encryptor.encrypt("value".getBytes(StandardCharsets.UTF_8));
+        byte[] packed = Base64.getUrlDecoder().decode(ciphertext);
+        packed[packed.length - 1] ^= 1;
+
+        // When: the altered value is decrypted.
+        // Then: authentication fails.
+        assertThatThrownBy(() -> encryptor.decrypt(Base64.getUrlEncoder().withoutPadding().encode(packed)))
+                .isInstanceOf(InvalidCiphertextException.class)
+                .extracting("reason")
+                .isEqualTo("authentication_failed");
     }
 
     private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.Key> keys,

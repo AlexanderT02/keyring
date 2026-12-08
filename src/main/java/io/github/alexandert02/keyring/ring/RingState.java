@@ -26,6 +26,7 @@ public final class RingState {
 
     public @Nullable Entry activeAt(Instant now) {
         return keys.values().stream()
+                .filter(key -> !key.decryptOnly())
                 .filter(key -> !key.activeFrom().isAfter(now))
                 .filter(key -> Objects.isNull(key.decryptUntil()) || key.decryptUntil().isAfter(now))
                 .max(Comparator.comparing(Entry::activeFrom))

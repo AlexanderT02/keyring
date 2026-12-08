@@ -91,6 +91,11 @@ public final class RingValidator {
         }
 
         List<RingState.Entry> ordered = state.orderedKeys();
+        if (ordered.stream().noneMatch(key -> !key.decryptOnly())) {
+            for (RingState.Entry key : ordered) {
+                errors.add(path + ".keys." + key.id() + ".algorithm is decrypt-only and cannot encrypt");
+            }
+        }
         for (int i = 0; i < ordered.size(); i++) {
             RingState.Entry key = ordered.get(i);
             if (i + 1 < ordered.size() && nonNull(key.decryptUntil())
@@ -113,11 +118,8 @@ public final class RingValidator {
             }
         }
         for (Instant boundary : boundaries) {
-            RingState.Entry active = state.activeAt(boundary);
-            if (nonNull(active) && active.decryptOnly()) {
-                errors.add(path + ".keys." + active.id() + ".algorithm is decrypt-only and would become active");
-            }
-            if (!boundary.isBefore(now) && !boundary.isAfter(now.plus(warnBefore)) && Objects.isNull(active)) {
+            if (!boundary.isBefore(now) && !boundary.isAfter(now.plus(warnBefore))
+                    && Objects.isNull(state.activeAt(boundary))) {
                 warnings.add(path + " will have no active key within warn-before");
             }
         }
