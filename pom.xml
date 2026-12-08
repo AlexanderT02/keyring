@@ -10,7 +10,7 @@
     </parent>
     <groupId>io.github.alexandert02</groupId>
     <artifactId>keyring-spring-boot-starter</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <name>Keyring Spring Boot Starter</name>
     <description>Configurable key rings for encryption between Spring services</description>
     <url>https://github.com/AlexanderT02/keyring</url>
