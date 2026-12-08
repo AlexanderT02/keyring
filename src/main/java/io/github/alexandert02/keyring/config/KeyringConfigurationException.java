@@ -2,7 +2,7 @@ package io.github.alexandert02.keyring.config;
 
 import java.util.List;
 
-import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.joining;
 
 public class KeyringConfigurationException extends RuntimeException {
 
@@ -19,8 +19,9 @@ public class KeyringConfigurationException extends RuntimeException {
     }
 
     public KeyringConfigurationException(List<ValidationIssue> issues) {
-        super(String.join("; ", requireNonNull(issues).stream().map(ValidationIssue::toString).toList()));
-        this.issues = List.copyOf(issues);
+        List<ValidationIssue> copy = List.copyOf(issues);
+        super(copy.stream().map(ValidationIssue::toString).collect(joining("; ")));
+        this.issues = copy;
     }
 
     public List<ValidationIssue> issues() {
