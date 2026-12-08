@@ -9,15 +9,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record KeyringProperties(Duration reloadInterval, Duration warnBefore, Map<String, Ring> rings) {
 
     public KeyringProperties {
-        reloadInterval = Objects.isNull(reloadInterval) ? Duration.ofMinutes(5) : reloadInterval;
-        warnBefore = Objects.isNull(warnBefore) ? Duration.ofDays(7) : warnBefore;
-        rings = Objects.isNull(rings) ? Map.of() : Map.copyOf(rings);
+        reloadInterval = Objects.requireNonNullElse(reloadInterval, Duration.ofMinutes(5));
+        warnBefore = Objects.requireNonNullElse(warnBefore, Duration.ofDays(7));
+        rings = Map.copyOf(Objects.requireNonNullElse(rings, Map.of()));
     }
 
     public record Ring(boolean primary, Duration maxCiphertextLifetime, Map<Integer, Key> keys) {
 
         public Ring {
-            keys = Objects.isNull(keys) ? Map.of() : Map.copyOf(keys);
+            keys = Map.copyOf(Objects.requireNonNullElse(keys, Map.of()));
         }
     }
 
