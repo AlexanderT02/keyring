@@ -3,15 +3,18 @@ package io.github.alexandert02.keyring;
 import io.github.alexandert02.keyring.config.KeyringAutoConfiguration;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
+import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.metrics.MicrometerKeyringMetrics;
 import io.github.alexandert02.keyring.metrics.NoOpKeyringMetrics;
+import io.github.alexandert02.keyring.source.KeyringSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -75,6 +78,18 @@ class KeyringAutoConfigurationTests {
     }
 
     @Test
+    void createsNoEncryptorWithoutRings() {
+        // Given: no ring is configured.
+        // When: auto-configuration creates the application context.
+        contextRunner.run(context -> {
+            Map<String, KeyringEncryptor> actual = context.getBeansOfType(KeyringEncryptor.class);
+
+            // Then: no encryptor bean is registered.
+            assertThat(actual).isEmpty();
+        });
+    }
+
+    @Test
     void usesMicrometerWhenRegistryIsAvailable() {
         // Given: a MeterRegistry and one configured ring.
         String secret = generator.secretKey(1, Instant.EPOCH, null).secret();
@@ -106,6 +121,80 @@ class KeyringAutoConfigurationTests {
 
             // Then: no-op metrics are selected.
             assertThat(actual).isInstanceOf(NoOpKeyringMetrics.class);
+        });
+    }
+
+    @Test
+    void usesCustomKeySource() {
+        // Given: properties declare a ring, while a custom source supplies its keys.
+        String secret = generator.secretKey(1, Instant.EPOCH, null).secret();
+        KeyringSource source = () -> Map.of("customer", new KeyringProperties.Ring(false, null,
+                Map.of(7, generator.secretKey(7, null, null))));
+        ApplicationContextRunner configured = contextRunner
+                .withBean(KeyringSource.class, () -> source)
+                .withPropertyValues("keyring.rings.customer.keys.1.secret=" + secret);
+
+        // When: the context starts and encrypts a value.
+        configured.run(context -> {
+            byte[] packed = java.util.Base64.getUrlDecoder().decode(
+                    context.getBean(KeyringEncryptor.class).encrypt("value"));
+
+            // Then: the custom source's key is selected.
+            assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(7);
+        });
+    }
+
+    @Test
+    void usesCustomAlgorithmBean() {
+        // Given: a custom algorithm bean and a key selecting it.
+        String secret = generator.secretKey(1, Instant.EPOCH, null).secret();
+        EncryptionAlgorithm custom = EncryptionAlgorithm.of("custom", false,
+                material -> EncryptionAlgorithm.aesGcm().create(material));
+        ApplicationContextRunner configured = contextRunner
+                .withBean(EncryptionAlgorithm.class, () -> custom)
+                .withPropertyValues("keyring.rings.customer.keys.1.algorithm=custom",
+                        "keyring.rings.customer.keys.1.secret=" + secret);
+
+        // When: the context starts.
+        configured.run(context -> {
+            String actual = context.getBean(KeyringEncryptor.class).decrypt(
+                    context.getBean(KeyringEncryptor.class).encrypt("value"));
+
+            // Then: encryption works through the contributed algorithm.
+            assertThat(actual).isEqualTo("value");
+        });
+    }
+
+    @Test
+    void usesCustomMetricsBean() {
+        // Given: an application-provided metrics implementation.
+        KeyringMetrics provided = new NoOpKeyringMetrics();
+        ApplicationContextRunner configured = contextRunner
+                .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
+                .withUserConfiguration(RegistryConfiguration.class)
+                .withBean(KeyringMetrics.class, () -> provided);
+
+        // When: the context starts.
+        configured.run(context -> {
+            KeyringMetrics actual = context.getBean(KeyringMetrics.class);
+
+            // Then: the application bean takes precedence.
+            assertThat(actual).isSameAs(provided);
+        });
+    }
+
+    @Test
+    void rejectsInvalidConfigurationAtStartup() {
+        // Given: a ring with invalid secret material.
+        ApplicationContextRunner configured = contextRunner
+                .withPropertyValues("keyring.rings.customer.keys.1.secret=invalid");
+
+        // When: the context starts.
+        configured.run(context -> {
+            Throwable actual = context.getStartupFailure();
+
+            // Then: startup fails and identifies the property path.
+            assertThat(actual).hasStackTraceContaining("keyring.rings.customer.keys.1.secret");
         });
     }
 
