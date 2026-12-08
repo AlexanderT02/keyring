@@ -10,12 +10,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static java.util.Objects.requireNonNullElse;
 
 class RingValidatorTests {
 
@@ -27,10 +29,10 @@ class RingValidatorTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidConfigurations")
-    void rejectsInvalidConfiguration(String description, Map<Integer, KeyringProperties.Key> keys,
+    void rejectsInvalidConfiguration(String description, Map<Integer, KeyringProperties.KeyDefinition> keys,
                                      Duration lifetime, String expectedPath) {
         // Given: a ring that violates one validation rule.
-        KeyringProperties.Ring ring = GENERATOR.ring(false, lifetime, keys);
+        KeyringProperties.KeySet ring = GENERATOR.ring(false, lifetime, keys);
 
         // When: the ring is validated.
         List<String> errors = validator.validate("customer", ring, null, NOW, Duration.ofDays(7)).errors();
@@ -40,23 +42,23 @@ class RingValidatorTests {
     }
 
     static Stream<Arguments> invalidConfigurations() {
-        KeyringProperties.Key valid = GENERATOR.secretKey(1);
-        KeyringProperties.Key second = GENERATOR.secretKey(2, LATER, null);
+        KeyringProperties.KeyDefinition valid = GENERATOR.secretKey(1);
+        KeyringProperties.KeyDefinition second = GENERATOR.secretKey(2, LATER, null);
         return Stream.of(
                 Arguments.of("key ID", Map.of(256, valid), null, "keys.256"),
                 Arguments.of("missing material", Map.of(1, key(null, null, null, null, null, null)),
                         null, "keys.1"),
-                Arguments.of("both materials", Map.of(1, key("aes-gcm", valid.secret(), "password",
+                Arguments.of("both materials", Map.of(1, key("aes-gcm", valid.material().secret(), "password",
                         "0011223344556677", null, null)), null, "keys.1"),
                 Arguments.of("invalid Base64", Map.of(1, key("aes-gcm", "!", null, null, null, null)),
-                        null, "keys.1.secret"),
+                        null, "keys.1.material.secret"),
                 Arguments.of("short secret", Map.of(1, key("aes-gcm", "AA==", null, null, null, null)),
-                        null, "keys.1.secret"),
+                        null, "keys.1.material.secret"),
                 Arguments.of("invalid salt", Map.of(1, key("aes-gcm", null, "password", "xy", null, null)),
-                        null, "keys.1.salt"),
+                        null, "keys.1.material.salt"),
                 Arguments.of("short salt", Map.of(1, key("aes-gcm", null, "password", "0011", null, null)),
-                        null, "keys.1.salt"),
-                Arguments.of("unknown algorithm", Map.of(1, key("unknown", valid.secret(), null, null,
+                        null, "keys.1.material.salt"),
+                Arguments.of("unknown algorithm", Map.of(1, key("unknown", valid.material().secret(), null, null,
                         null, null)), null, "keys.1.algorithm"),
                 Arguments.of("duplicate activation", Map.of(1, valid, 2, GENERATOR.secretKey(2)),
                         null, "keys.2.active-from"),
@@ -88,11 +90,11 @@ class RingValidatorTests {
     @Test
     void rejectsChangedAlgorithmOnReload() {
         // Given: an existing key ID whose algorithm changes in the source.
-        KeyringProperties.Key original = key("aes-gcm", null, "password", "0011223344556677",
+        KeyringProperties.KeyDefinition original = key("aes-gcm", null, "password", "0011223344556677",
                 null, null);
         RingSnapshot previous = validator.validate("customer", ring(Map.of(1, original)), null,
                 NOW, Duration.ofDays(7)).requireValid();
-        KeyringProperties.Key changed = key("aes-cbc", null, "password", "0011223344556677",
+        KeyringProperties.KeyDefinition changed = key("aes-cbc", null, "password", "0011223344556677",
                 null, null);
 
         // When: the new definition is validated against the loaded state.
@@ -106,7 +108,7 @@ class RingValidatorTests {
     @Test
     void warnsBeforeAnActiveKeyExpires() {
         // Given: a key that expires without a successor in the warning window.
-        KeyringProperties.Ring ring = GENERATOR.ring(false, Duration.ofHours(1),
+        KeyringProperties.KeySet ring = GENERATOR.ring(false, Duration.ofHours(1),
                 Map.of(1, GENERATOR.secretKey(1, null, LATER)));
 
         // When: the ring is validated.
@@ -131,12 +133,14 @@ class RingValidatorTests {
         assertThat(warnings).anyMatch(warning -> warning.contains("keys.1 disappeared"));
     }
 
-    private static KeyringProperties.Ring ring(Map<Integer, KeyringProperties.Key> keys) {
+    private static KeyringProperties.KeySet ring(Map<Integer, KeyringProperties.KeyDefinition> keys) {
         return GENERATOR.ring(keys);
     }
 
-    private static KeyringProperties.Key key(String algorithm, String secret, String password, String salt,
-                                             Instant activeFrom, Instant decryptUntil) {
-        return new KeyringProperties.Key(algorithm, secret, password, salt, activeFrom, decryptUntil);
+    private static KeyringProperties.KeyDefinition key(@Nullable String algorithm, @Nullable String secret,
+                                                       @Nullable String password, @Nullable String salt,
+                                                       @Nullable Instant activeFrom, @Nullable Instant decryptUntil) {
+        return new KeyringProperties.KeyDefinition(requireNonNullElse(algorithm, "aes-gcm"),
+                new KeyringProperties.KeyDefinition.Material(secret, password, salt), activeFrom, decryptUntil);
     }
 }

@@ -31,18 +31,18 @@ public final class RingValidator {
         this.algorithms = algorithms;
     }
 
-    public Result validate(String name, KeyringProperties.Ring ring, @Nullable RingSnapshot previous,
+    public Result validate(String name, KeyringProperties.KeySet ring, @Nullable RingSnapshot previous,
                            Instant now, Duration warnBefore) {
         String path = "keyring.rings." + name;
         List<String> errors = new ArrayList<>();
         Map<Integer, RingSnapshot.Entry> entries = new LinkedHashMap<>();
 
-        for (Map.Entry<Integer, KeyringProperties.Key> definition : ring.keys().entrySet()) {
+        for (Map.Entry<Integer, KeyringProperties.KeyDefinition> definition : ring.keys().entrySet()) {
             int id = definition.getKey();
             String keyPath = path + ".keys." + id;
-            KeyringProperties.Key key = definition.getValue();
+            KeyringProperties.KeyDefinition key = definition.getValue();
             Instant start = requireNonNullElse(key.activeFrom(), Instant.EPOCH);
-            String algorithmName = requireNonNullElse(key.algorithm(), "aes-gcm");
+            String algorithmName = key.algorithm();
             EncryptionAlgorithm algorithm = algorithms.get(algorithmName);
             if (isNull(algorithm)) {
                 errors.add(keyPath + ".algorithm is unknown; available algorithms: " + algorithms.names());
@@ -68,21 +68,23 @@ public final class RingValidator {
         return new Result(List.copyOf(errors), lifecycle.warnings(), snapshot);
     }
 
-    private static @Nullable KeyMaterial material(KeyringProperties.Key key, String path, List<String> errors) {
-        String secret = key.secret();
-        String password = key.password();
-        String salt = key.salt();
+    private static @Nullable KeyMaterial material(KeyringProperties.KeyDefinition key, String path, List<String> errors) {
+        KeyringProperties.KeyDefinition.Material configured = key.material();
+        String materialPath = path + ".material";
+        String secret = configured.secret();
+        String password = configured.password();
+        String salt = configured.salt();
         if (nonNull(secret) && isNull(password) && isNull(salt)) {
             try {
                 byte[] decoded = Base64.getDecoder().decode(secret);
                 if (decoded.length != 16 && decoded.length != 24 && decoded.length != 32) {
-                    errors.add(path + ".secret must decode to 16, 24, or 32 bytes for AES");
+                    errors.add(materialPath + ".secret must decode to 16, 24, or 32 bytes for AES");
                     return null;
                 }
                 return new KeyMaterial.Secret(new SecretKeySpec(decoded, "AES"));
             }
             catch (IllegalArgumentException ex) {
-                errors.add(path + ".secret must be valid Base64");
+                errors.add(materialPath + ".secret must be valid Base64");
                 return null;
             }
         }
@@ -90,17 +92,17 @@ public final class RingValidator {
             try {
                 byte[] decoded = HexFormat.of().parseHex(salt);
                 if (decoded.length < 8) {
-                    errors.add(path + ".salt must contain at least 8 bytes of hex");
+                    errors.add(materialPath + ".salt must contain at least 8 bytes of hex");
                     return null;
                 }
                 return new KeyMaterial.Password(password, salt);
             }
             catch (IllegalArgumentException ex) {
-                errors.add(path + ".salt must be valid hex");
+                errors.add(materialPath + ".salt must be valid hex");
                 return null;
             }
         }
-        errors.add(path + " must have either secret or password and salt");
+        errors.add(materialPath + " must have either secret or password and salt");
         return null;
     }
 

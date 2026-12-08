@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import static java.util.Objects.nonNull;
+import static java.util.Objects.requireNonNullElse;
 
 final class KeyringPropertiesGenerator {
 
@@ -26,24 +27,25 @@ final class KeyringPropertiesGenerator {
         return new Builder();
     }
 
-    KeyringProperties.Ring ring(Map<Integer, KeyringProperties.Key> keys) {
+    KeyringProperties.KeySet ring(Map<Integer, KeyringProperties.KeyDefinition> keys) {
         return ring(false, null, keys);
     }
 
-    KeyringProperties.Ring ring(boolean primary, @Nullable Duration maxCiphertextLifetime,
-                                Map<Integer, KeyringProperties.Key> keys) {
-        return new KeyringProperties.Ring(primary, maxCiphertextLifetime, keys);
+    KeyringProperties.KeySet ring(boolean primary, @Nullable Duration maxCiphertextLifetime,
+                                Map<Integer, KeyringProperties.KeyDefinition> keys) {
+        return new KeyringProperties.KeySet(primary, maxCiphertextLifetime, keys);
     }
 
-    KeyringProperties.Key secretKey(int marker) {
+    KeyringProperties.KeyDefinition secretKey(int marker) {
         return secretKey(marker, null, null);
     }
 
-    KeyringProperties.Key secretKey(int marker, @Nullable Instant activeFrom, @Nullable Instant decryptUntil) {
+    KeyringProperties.KeyDefinition secretKey(int marker, @Nullable Instant activeFrom, @Nullable Instant decryptUntil) {
         byte[] bytes = new byte[32];
         Arrays.fill(bytes, (byte) marker);
-        return new KeyringProperties.Key("aes-gcm", Base64.getEncoder().encodeToString(bytes),
-                null, null, activeFrom, decryptUntil);
+        return new KeyringProperties.KeyDefinition("aes-gcm",
+                new KeyringProperties.KeyDefinition.Material(Base64.getEncoder().encodeToString(bytes), null, null),
+                activeFrom, decryptUntil);
     }
 
     final class Builder {
@@ -64,7 +66,7 @@ final class KeyringPropertiesGenerator {
         }
 
         KeyringProperties build() {
-            Map<String, KeyringProperties.Ring> builtRings = new LinkedHashMap<>();
+            Map<String, KeyringProperties.KeySet> builtRings = new LinkedHashMap<>();
             rings.forEach((name, ring) -> builtRings.put(name, ring.build()));
             KeyringProperties defaults = defaultValues();
             return new KeyringProperties(defaults.reloadInterval(), defaults.warnBefore(), encoding, builtRings);
@@ -75,16 +77,17 @@ final class KeyringPropertiesGenerator {
             values.add("keyring.ciphertext-encoding=" + encoding.name().toLowerCase(java.util.Locale.ROOT)
                     .replace('_', '-'));
             rings.forEach((name, builder) -> {
-                KeyringProperties.Ring ring = builder.build();
+                KeyringProperties.KeySet ring = builder.build();
                 String ringPath = "keyring.rings." + name;
                 values.add(ringPath + ".primary=" + ring.primary());
                 addIfPresent(values, ringPath + ".max-ciphertext-lifetime", ring.maxCiphertextLifetime());
                 ring.keys().forEach((id, key) -> {
                     String keyPath = ringPath + ".keys." + id;
-                    addIfPresent(values, keyPath + ".algorithm", key.algorithm());
-                    addIfPresent(values, keyPath + ".secret", key.secret());
-                    addIfPresent(values, keyPath + ".password", key.password());
-                    addIfPresent(values, keyPath + ".salt", key.salt());
+            addIfPresent(values, keyPath + ".algorithm", key.algorithm());
+                    String materialPath = keyPath + ".material";
+                    addIfPresent(values, materialPath + ".secret", key.material().secret());
+                    addIfPresent(values, materialPath + ".password", key.material().password());
+                    addIfPresent(values, materialPath + ".salt", key.material().salt());
                     addIfPresent(values, keyPath + ".active-from", key.activeFrom());
                     addIfPresent(values, keyPath + ".decrypt-until", key.decryptUntil());
                 });
@@ -103,7 +106,7 @@ final class KeyringPropertiesGenerator {
 
         private boolean primary;
         private @Nullable Duration maxCiphertextLifetime;
-        private final Map<Integer, KeyringProperties.Key> keys = new LinkedHashMap<>();
+        private final Map<Integer, KeyringProperties.KeyDefinition> keys = new LinkedHashMap<>();
 
         RingBuilder primary() {
             primary = true;
@@ -125,13 +128,13 @@ final class KeyringPropertiesGenerator {
             return key(id, key.build());
         }
 
-        RingBuilder key(int id, KeyringProperties.Key key) {
+        RingBuilder key(int id, KeyringProperties.KeyDefinition key) {
             keys.put(id, key);
             return this;
         }
 
-        KeyringProperties.Ring build() {
-            return new KeyringProperties.Ring(primary, maxCiphertextLifetime, keys);
+        KeyringProperties.KeySet build() {
+            return new KeyringProperties.KeySet(primary, maxCiphertextLifetime, keys);
         }
     }
 
@@ -150,7 +153,7 @@ final class KeyringPropertiesGenerator {
         }
 
         KeyBuilder secret(int marker) {
-            return secret(secretKey(marker).secret());
+            return secret(secretKey(marker).material().secret());
         }
 
         KeyBuilder secret(String value) {
@@ -178,8 +181,9 @@ final class KeyringPropertiesGenerator {
             return this;
         }
 
-        KeyringProperties.Key build() {
-            return new KeyringProperties.Key(algorithm, secret, password, salt, activeFrom, decryptUntil);
+        KeyringProperties.KeyDefinition build() {
+            return new KeyringProperties.KeyDefinition(requireNonNullElse(algorithm, "aes-gcm"),
+                    new KeyringProperties.KeyDefinition.Material(secret, password, salt), activeFrom, decryptUntil);
         }
     }
 }

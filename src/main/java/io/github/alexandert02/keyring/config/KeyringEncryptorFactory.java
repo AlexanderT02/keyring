@@ -32,7 +32,7 @@ final class KeyringEncryptorFactory {
         this.metrics = metrics;
         this.encoding = properties.ciphertextEncoding();
 
-        Map<String, KeyringProperties.Ring> definitions = source.load();
+        Map<String, KeyringProperties.KeySet> definitions = source.load();
         if (!definitions.keySet().equals(properties.rings().keySet())) {
             throw new KeyringConfigurationException("keyring.rings names must match the configured rings");
         }

@@ -28,22 +28,25 @@ keyring:
       keys:
         1:
           algorithm: aes-gcm
-          secret: ${CUSTOMER_KEY_1}
+          material:
+            secret: ${CUSTOMER_KEY_1}
           active-from: 2026-01-01T00:00:00Z
           decrypt-until: 2026-12-11T00:00:00Z
         2:
           algorithm: aes-gcm
-          secret: ${CUSTOMER_KEY_2}
+          material:
+            secret: ${CUSTOMER_KEY_2}
           active-from: 2026-12-10T00:00:00Z
     payment:
       keys:
         1:
           algorithm: aes-gcm
-          password: ${PAYMENT_PASSWORD}
-          salt: ${PAYMENT_SALT}
+          material:
+            password: ${PAYMENT_PASSWORD}
+            salt: ${PAYMENT_SALT}
 ```
 
-An omitted `active-from` means the Unix epoch. An omitted `algorithm` means `aes-gcm`. A ring with a single key needs no timestamps. A key ID is an integer from 0 to 255. Each key needs either a Base64 AES key containing 16, 24, or 32 bytes, or a password and a hex salt of at least eight bytes.
+Each name under `rings` is a key set; each numeric entry under `keys` identifies one key. Key material is grouped under `material`: provide either a Base64 AES `secret` containing 16, 24, or 32 bytes, or a `password` and hex `salt` of at least eight bytes. An omitted `active-from` means the Unix epoch, an omitted `algorithm` means `aes-gcm`, and a key set with a single key needs no timestamps. A key ID is an integer from 0 to 255.
 
 `reload-interval` defaults to five minutes; set it to `0` to disable periodic reloads. `warn-before` defaults to seven days. `ciphertext-encoding` defaults to standard Base64; set it to `base64-url` to use URL-safe Base64 without padding. The selected encoding is used consistently for both encryption and decryption, so communicating services must use the same setting.
 

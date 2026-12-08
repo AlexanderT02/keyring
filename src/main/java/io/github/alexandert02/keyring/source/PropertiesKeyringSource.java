@@ -16,9 +16,9 @@ public final class PropertiesKeyringSource implements KeyringSource {
     }
 
     @Override
-    public Map<String, KeyringProperties.Ring> load() {
+    public Map<String, KeyringProperties.KeySet> load() {
         return Map.copyOf(Binder.get(environment)
-                .bind("keyring.rings", Bindable.mapOf(String.class, KeyringProperties.Ring.class))
+                .bind("keyring.rings", Bindable.mapOf(String.class, KeyringProperties.KeySet.class))
                 .orElse(Map.of()));
     }
 }

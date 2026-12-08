@@ -34,8 +34,8 @@ class KeyringReloaderTests {
     void swapsAValidState() {
         // Given: a running ring and a source with a scheduled successor.
         MutableClock clock = new MutableClock(START);
-        KeyringProperties.Ring initial = ring(Map.of(1, generator.secretKey(1)));
-        AtomicReference<Map<String, KeyringProperties.Ring>> definitions = new AtomicReference<>(Map.of("customer", initial));
+        KeyringProperties.KeySet initial = ring(Map.of(1, generator.secretKey(1)));
+        AtomicReference<Map<String, KeyringProperties.KeySet>> definitions = new AtomicReference<>(Map.of("customer", initial));
         KeyringEncryptor encryptor = encryptor(initial, clock);
         KeyringReloader reloader = reloader(encryptor, definitions, clock, new NoOpKeyringMetrics());
         definitions.set(Map.of("customer", ring(Map.of(
@@ -55,8 +55,8 @@ class KeyringReloaderTests {
     void keepsPreviousStateAfterInvalidReload() {
         // Given: a running ring and a source that changed existing key material.
         MutableClock clock = new MutableClock(START);
-        KeyringProperties.Ring initial = ring(Map.of(1, generator.secretKey(1)));
-        AtomicReference<Map<String, KeyringProperties.Ring>> definitions = new AtomicReference<>(Map.of("customer", initial));
+        KeyringProperties.KeySet initial = ring(Map.of(1, generator.secretKey(1)));
+        AtomicReference<Map<String, KeyringProperties.KeySet>> definitions = new AtomicReference<>(Map.of("customer", initial));
         KeyringEncryptor encryptor = encryptor(initial, clock);
         RecordingMetrics metrics = new RecordingMetrics();
         KeyringReloader reloader = reloader(encryptor, definitions, clock, metrics);
@@ -75,8 +75,8 @@ class KeyringReloaderTests {
     void reportsReloadTimestampsAndOutcome() {
         // Given: a reloader with a valid initial key state.
         MutableClock clock = new MutableClock(START);
-        KeyringProperties.Ring initial = ring(Map.of(1, generator.secretKey(1)));
-        AtomicReference<Map<String, KeyringProperties.Ring>> definitions = new AtomicReference<>(Map.of("customer", initial));
+        KeyringProperties.KeySet initial = ring(Map.of(1, generator.secretKey(1)));
+        AtomicReference<Map<String, KeyringProperties.KeySet>> definitions = new AtomicReference<>(Map.of("customer", initial));
         KeyringEncryptor encryptor = encryptor(initial, clock);
         KeyringReloader reloader = reloader(encryptor, definitions, clock, new NoOpKeyringMetrics());
 
@@ -90,18 +90,18 @@ class KeyringReloaderTests {
         assertThat(reloader.status()).isEqualTo(new KeyringReloader.ReloadStatus(SWITCH, START, false));
     }
 
-    private KeyringProperties.Ring ring(Map<Integer, KeyringProperties.Key> keys) {
+    private KeyringProperties.KeySet ring(Map<Integer, KeyringProperties.KeyDefinition> keys) {
         return generator.ring(keys);
     }
 
-    private KeyringEncryptor encryptor(KeyringProperties.Ring ring, MutableClock clock) {
+    private KeyringEncryptor encryptor(KeyringProperties.KeySet ring, MutableClock clock) {
         RingSnapshot state = validator.validate("customer", ring, null, clock.instant(), Duration.ofDays(7)).requireValid();
         return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics(),
                 CiphertextEncoding.BASE64);
     }
 
     private KeyringReloader reloader(KeyringEncryptor encryptor,
-                                     AtomicReference<Map<String, KeyringProperties.Ring>> definitions,
+                                     AtomicReference<Map<String, KeyringProperties.KeySet>> definitions,
                                      MutableClock clock, KeyringMetrics metrics) {
         return new KeyringReloader(List.of(encryptor), definitions::get, validator, metrics, clock,
                 Duration.ZERO, Duration.ofDays(7));

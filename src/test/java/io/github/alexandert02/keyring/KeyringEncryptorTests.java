@@ -201,8 +201,9 @@ class KeyringEncryptorTests {
     void roundTripsTextWithPasswordAndSalt() {
         // Given: a GCM key derived from a password and salt.
         MutableClock clock = new MutableClock(START);
-        KeyringProperties.Key key = new KeyringProperties.Key("aes-gcm", null, "password",
-                "00112233445566778899aabbccddeeff", null, null);
+        KeyringProperties.KeyDefinition key = new KeyringProperties.KeyDefinition("aes-gcm",
+                new KeyringProperties.KeyDefinition.Material(null, "password",
+                        "00112233445566778899aabbccddeeff"), null, null);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(1, key), null);
 
         // When: text is encrypted and decrypted.
@@ -217,7 +218,8 @@ class KeyringEncryptorTests {
         // Given: a decrypt-only CBC key and an active GCM key in the same ring.
         MutableClock clock = new MutableClock(START);
         String salt = "00112233445566778899aabbccddeeff";
-        KeyringProperties.Key legacy = new KeyringProperties.Key("aes-cbc", null, "password", salt,
+        KeyringProperties.KeyDefinition legacy = new KeyringProperties.KeyDefinition("aes-cbc",
+                new KeyringProperties.KeyDefinition.Material(null, "password", salt),
                 START.plus(Duration.ofDays(1)), null);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(
                 1, generator.secretKey(1), 2, legacy), null, CiphertextEncoding.BASE64_URL);
@@ -267,12 +269,12 @@ class KeyringEncryptorTests {
                 .isEqualTo("authentication_failed");
     }
 
-    private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.Key> keys,
+    private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.KeyDefinition> keys,
                                        Duration lifetime) {
         return encryptor(clock, keys, lifetime, CiphertextEncoding.BASE64);
     }
 
-    private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.Key> keys,
+    private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.KeyDefinition> keys,
                                        Duration lifetime, CiphertextEncoding encoding) {
         RingSnapshot state = validator.validate("customer", generator.ring(true, lifetime, keys),
                 null, clock.instant(), Duration.ofDays(7)).requireValid();

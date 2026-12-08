@@ -60,7 +60,7 @@ public final class KeyringReloader implements SmartLifecycle {
     public synchronized boolean reload() {
         lastReloadAttempt = clock.instant();
         try {
-            Map<String, KeyringProperties.Ring> definitions = source.load();
+            Map<String, KeyringProperties.KeySet> definitions = source.load();
             if (!definitions.keySet().equals(encryptors.keySet())) {
                 throw new KeyringConfigurationException("keyring.rings names cannot change on reload");
             }

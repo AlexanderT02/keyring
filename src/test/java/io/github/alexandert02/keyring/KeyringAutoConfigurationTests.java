@@ -178,7 +178,7 @@ class KeyringAutoConfigurationTests {
     void loadsCustomSourceOnceForAllRings() {
         // Given: two configured rings backed by one custom source.
         AtomicInteger loads = new AtomicInteger();
-        KeyringProperties.Ring ring = generator.ring(Map.of(1, generator.secretKey(1)));
+        KeyringProperties.KeySet ring = generator.ring(Map.of(1, generator.secretKey(1)));
         KeyringSource source = () -> {
             loads.incrementAndGet();
             return Map.of("customer", ring, "payment", ring);
@@ -269,7 +269,7 @@ class KeyringAutoConfigurationTests {
             Throwable actual = context.getStartupFailure();
 
             // Then: startup fails and identifies the property path.
-            assertThat(actual).hasStackTraceContaining("keyring.rings.customer.keys.1.secret");
+            assertThat(actual).hasStackTraceContaining("keyring.rings.customer.keys.1.material.secret");
         });
     }
 

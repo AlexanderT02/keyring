@@ -7,5 +7,5 @@ import java.util.Map;
 /** Supplies the complete current set of ring definitions on every call. */
 public interface KeyringSource {
 
-    Map<String, KeyringProperties.Ring> load();
+    Map<String, KeyringProperties.KeySet> load();
 }

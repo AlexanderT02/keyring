@@ -8,32 +8,46 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import static java.util.Objects.nonNull;
+
+/** Bindable keyring settings. Map keys identify configured key sets and key IDs. */
 @ConfigurationProperties("keyring")
 public record KeyringProperties(@DefaultValue("PT5M") Duration reloadInterval,
                                 @DefaultValue("P7D") Duration warnBefore,
                                 @DefaultValue("BASE64") CiphertextEncoding ciphertextEncoding,
-                                @DefaultValue Map<String, Ring> rings) {
+                                @DefaultValue Map<String, KeySet> rings) {
 
     public KeyringProperties {
         rings = Map.copyOf(rings);
     }
 
-    public record Ring(boolean primary, @Nullable Duration maxCiphertextLifetime,
-                       @DefaultValue Map<Integer, Key> keys) {
+    /** Settings for one named set of keys sharing encryption and rotation behavior. */
+    public record KeySet(boolean primary, @Nullable Duration maxCiphertextLifetime,
+                         @DefaultValue Map<Integer, KeyDefinition> keys) {
 
-        public Ring {
+        public KeySet {
             keys = Map.copyOf(keys);
         }
     }
 
-    public record Key(@Nullable String algorithm, @Nullable String secret,
-                      @Nullable String password, @Nullable String salt,
-                      @Nullable Instant activeFrom, @Nullable Instant decryptUntil) {
+    /** Material and lifecycle settings for one key ID. */
+    public record KeyDefinition(@DefaultValue("aes-gcm") String algorithm,
+                                @DefaultValue Material material,
+                                @Nullable Instant activeFrom, @Nullable Instant decryptUntil) {
 
         @Override
         public String toString() {
-            return "Key[algorithm=" + algorithm + ", activeFrom=" + activeFrom
+            return "KeyDefinition[algorithm=" + algorithm + ", activeFrom=" + activeFrom
                     + ", decryptUntil=" + decryptUntil + "]";
+        }
+
+        /** Secret key or password-derived key settings. */
+        public record Material(@Nullable String secret, @Nullable String password, @Nullable String salt) {
+
+            @Override
+            public String toString() {
+                return "Material[configured=" + (nonNull(secret) || nonNull(password)) + "]";
+            }
         }
     }
 }

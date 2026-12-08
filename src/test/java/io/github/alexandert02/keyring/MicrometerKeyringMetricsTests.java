@@ -60,7 +60,7 @@ class MicrometerKeyringMetricsTests {
                 .containsExactly(1.0, 1.0, 1.0);
     }
 
-    private RingSnapshot state(Map<Integer, KeyringProperties.Key> keys) {
+    private RingSnapshot state(Map<Integer, KeyringProperties.KeyDefinition> keys) {
         return validator.validate("customer", generator.ring(keys),
                 null, NOW, Duration.ofDays(7)).requireValid();
     }
