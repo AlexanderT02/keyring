@@ -53,7 +53,7 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
     public byte[] encrypt(byte[] plaintext) {
         Entry active = snapshot.get().activeKeyAt(clock.instant())
                 .orElseThrow(() -> new KeyringConfigurationException(
-                        PropertyPath.keyring(ring) + " has no active key"));
+                        PropertyPath.keyring().rings().ring(ring) + " has no active key"));
         byte[] encrypted = active.encryptor().encrypt(plaintext);
         byte[] packed = new byte[encrypted.length + 2];
         packed[0] = FORMAT_VERSION;

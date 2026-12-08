@@ -10,10 +10,10 @@ class PropertyPathTests {
     @Test
     void buildsNestedPropertyPaths() {
         // Given: a keyring property path.
-        PropertyPath path = PropertyPath.keyring("customer");
+        PropertyPath.RingPath path = PropertyPath.keyring().rings().ring("customer");
 
         // When: nested properties and a map entry are appended.
-        PropertyPath nested = path.key(3).material().secret();
+        PropertyPath.ValuePath nested = path.keys().key(3).material().secret();
 
         // Then: the path uses Spring configuration property notation.
         assertThat(nested.value()).isEqualTo("keyring.rings.customer.keys.3.material.secret");

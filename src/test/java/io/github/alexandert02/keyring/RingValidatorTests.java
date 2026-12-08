@@ -47,33 +47,33 @@ class RingValidatorTests {
         KeyringProperties.KeyDefinition valid = GENERATOR.secretKey(1);
         KeyringProperties.KeyDefinition second = GENERATOR.secretKey(2, LATER, null);
         return Stream.of(
-                Arguments.of("key ID", Map.of(256, valid), null, PropertyPath.keyring("customer").key(256)),
+                Arguments.of("key ID", Map.of(256, valid), null, ringPath().keys().key(256)),
                 Arguments.of("missing material", Map.of(1, key(null, null, null, null, null, null)),
-                        null, PropertyPath.keyring("customer").key(1).material()),
+                        null, ringPath().keys().key(1).material()),
                 Arguments.of("both materials", Map.of(1, key("aes-gcm", valid.material().secret(), "password",
-                        "0011223344556677", null, null)), null, PropertyPath.keyring("customer").key(1).material()),
+                        "0011223344556677", null, null)), null, ringPath().keys().key(1).material()),
                 Arguments.of("invalid Base64", Map.of(1, key("aes-gcm", "!", null, null, null, null)),
-                        null, PropertyPath.keyring("customer").key(1).material().secret()),
+                        null, ringPath().keys().key(1).material().secret()),
                 Arguments.of("short secret", Map.of(1, key("aes-gcm", "AA==", null, null, null, null)),
-                        null, PropertyPath.keyring("customer").key(1).material().secret()),
+                        null, ringPath().keys().key(1).material().secret()),
                 Arguments.of("invalid salt", Map.of(1, key("aes-gcm", null, "password", "xy", null, null)),
-                        null, PropertyPath.keyring("customer").key(1).material().salt()),
+                        null, ringPath().keys().key(1).material().salt()),
                 Arguments.of("short salt", Map.of(1, key("aes-gcm", null, "password", "0011", null, null)),
-                        null, PropertyPath.keyring("customer").key(1).material().salt()),
+                        null, ringPath().keys().key(1).material().salt()),
                 Arguments.of("unknown algorithm", Map.of(1, key("unknown", valid.material().secret(), null, null,
-                        null, null)), null, PropertyPath.keyring("customer").key(1).algorithm()),
+                        null, null)), null, ringPath().keys().key(1).algorithm()),
                 Arguments.of("duplicate activation", Map.of(1, valid, 2, GENERATOR.secretKey(2)),
-                        null, PropertyPath.keyring("customer").key(2).activeFrom()),
+                        null, ringPath().keys().key(2).activeFrom()),
                 Arguments.of("invalid expiry", Map.of(1, GENERATOR.secretKey(1, null, Instant.EPOCH)),
-                        Duration.ofHours(1), PropertyPath.keyring("customer").key(1).decryptUntil()),
+                        Duration.ofHours(1), ringPath().keys().key(1).decryptUntil()),
                 Arguments.of("decrypt-only ring", Map.of(2, key("aes-cbc", null, "password",
                         "0011223344556677", null, null)), null,
-                        PropertyPath.keyring("customer").key(2).algorithm()),
-                Arguments.of("no active key", Map.of(1, second), null, PropertyPath.keyring("customer")),
+                        ringPath().keys().key(2).algorithm()),
+                Arguments.of("no active key", Map.of(1, second), null, ringPath()),
                 Arguments.of("missing lifetime", Map.of(1, GENERATOR.secretKey(1, null, LATER), 2, second),
-                        null, PropertyPath.keyring("customer").maxCiphertextLifetime()),
+                        null, ringPath().maxCiphertextLifetime()),
                 Arguments.of("short overlap", Map.of(1, GENERATOR.secretKey(1, null, LATER), 2, second),
-                        Duration.ofHours(1), PropertyPath.keyring("customer").key(1).decryptUntil()));
+                        Duration.ofHours(1), ringPath().keys().key(1).decryptUntil()));
     }
 
     @Test
@@ -88,7 +88,7 @@ class RingValidatorTests {
 
         // Then: the changed key ID is rejected.
         assertThat(errors).anyMatch(error -> error.path().value()
-                .contains(PropertyPath.keyring("customer").key(1).toString()));
+                .contains(ringPath().keys().key(1).toString()));
     }
 
     @Test
@@ -107,7 +107,7 @@ class RingValidatorTests {
 
         // Then: changing the algorithm of an existing ID is rejected.
         assertThat(errors).anyMatch(error -> error.path().value()
-                .contains(PropertyPath.keyring("customer").key(1).toString()));
+                .contains(ringPath().keys().key(1).toString()));
     }
 
     @Test
@@ -121,7 +121,7 @@ class RingValidatorTests {
                 Duration.ofDays(1)).warnings();
 
         // Then: the impending gap is reported.
-        assertThat(warnings).containsExactly(new ValidationIssue(PropertyPath.keyring("customer"),
+        assertThat(warnings).containsExactly(new ValidationIssue(ringPath(),
                 "will have no active key within warn-before"));
     }
 
@@ -136,12 +136,16 @@ class RingValidatorTests {
                 GENERATOR.secretKey(2))), previous, NOW, Duration.ofDays(7)).warnings();
 
         // Then: the old key's removal is reported.
-        assertThat(warnings).containsExactly(new ValidationIssue(PropertyPath.keyring("customer").key(1),
+        assertThat(warnings).containsExactly(new ValidationIssue(ringPath().keys().key(1),
                 "disappeared before decrypt-until"));
     }
 
     private static KeyringProperties.KeySet ring(Map<Integer, KeyringProperties.KeyDefinition> keys) {
         return GENERATOR.ring(keys);
+    }
+
+    private static PropertyPath.RingPath ringPath() {
+        return PropertyPath.keyring().rings().ring("customer");
     }
 
     private static KeyringProperties.KeyDefinition key(@Nullable String algorithm, @Nullable String secret,

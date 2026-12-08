@@ -63,7 +63,8 @@ public final class KeyringReloader implements SmartLifecycle {
         try {
             Map<String, KeyringProperties.KeySet> definitions = source.load();
             if (!definitions.keySet().equals(encryptors.keySet())) {
-                throw new KeyringConfigurationException(PropertyPath.keyrings() + " names cannot change on reload");
+                throw new KeyringConfigurationException(PropertyPath.keyring().rings()
+                        + " names cannot change on reload");
             }
             Map<String, RingSnapshot> next = new LinkedHashMap<>();
             List<ValidationIssue> warnings = new ArrayList<>();

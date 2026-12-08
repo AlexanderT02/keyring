@@ -22,12 +22,12 @@ import static java.util.Objects.nonNull;
 
 public final class RingSnapshot {
 
-    private final PropertyPath path;
+    private final PropertyPath.RingPath path;
     private final @Nullable Duration maxCiphertextLifetime;
     private final SequencedMap<Integer, Entry> keys;
 
     RingSnapshot(String name, @Nullable Duration maxCiphertextLifetime, Collection<Entry> entries) {
-        path = PropertyPath.keyring(name);
+        path = PropertyPath.keyring().rings().ring(name);
         this.maxCiphertextLifetime = maxCiphertextLifetime;
         Map<Integer, Entry> indexed = new HashMap<>();
         for (Entry entry : entries) {
@@ -165,8 +165,8 @@ public final class RingSnapshot {
         return "RingSnapshot[keyIds=" + keys.keySet() + "]";
     }
 
-    private PropertyPath keyPath(int id) {
-        return path.key(id);
+    private PropertyPath.KeyPath keyPath(int id) {
+        return path.keys().key(id);
     }
 
     public record Entry(int id, String algorithm, boolean decryptOnly, BytesEncryptor encryptor,

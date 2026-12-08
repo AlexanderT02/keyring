@@ -214,7 +214,7 @@ class KeyringAutoConfigurationTests {
             Throwable actual = context.getStartupFailure();
 
             // Then: startup fails before an incomplete set of encryptors is exposed.
-            assertThat(actual).hasStackTraceContaining(PropertyPath.keyrings()
+            assertThat(actual).hasStackTraceContaining(PropertyPath.keyring().rings()
                     + " names must match the configured rings");
         });
     }
@@ -271,8 +271,8 @@ class KeyringAutoConfigurationTests {
             Throwable actual = context.getStartupFailure();
 
             // Then: startup fails and identifies the property path.
-            assertThat(actual).hasStackTraceContaining(PropertyPath.keyring("customer").key(1)
-                    .material().secret().toString());
+            assertThat(actual).hasStackTraceContaining(PropertyPath.keyring().rings().ring("customer")
+                    .keys().key(1).material().secret().toString());
         });
     }
 

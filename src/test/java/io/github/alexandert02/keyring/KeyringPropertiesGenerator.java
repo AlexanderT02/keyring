@@ -80,11 +80,11 @@ final class KeyringPropertiesGenerator {
                     .replace('_', '-'));
             rings.forEach((name, builder) -> {
                 KeyringProperties.KeySet ring = builder.build();
-                PropertyPath ringPath = PropertyPath.keyring(name);
+                PropertyPath.RingPath ringPath = PropertyPath.keyring().rings().ring(name);
                 values.add(ringPath.primary() + "=" + ring.primary());
                 addIfPresent(values, ringPath.maxCiphertextLifetime(), ring.maxCiphertextLifetime());
                 ring.keys().forEach((id, key) -> {
-                    PropertyPath keyPath = ringPath.key(id);
+                    PropertyPath.KeyPath keyPath = ringPath.keys().key(id);
                     addIfPresent(values, keyPath.algorithm(), key.algorithm());
                     addIfPresent(values, keyPath.material().secret(), key.material().secret());
                     addIfPresent(values, keyPath.material().password(), key.material().password());

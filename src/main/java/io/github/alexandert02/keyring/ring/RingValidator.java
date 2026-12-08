@@ -36,13 +36,13 @@ public final class RingValidator {
 
     public Result validate(String name, KeyringProperties.KeySet ring, @Nullable RingSnapshot previous,
                            Instant now, Duration warnBefore) {
-        PropertyPath path = PropertyPath.keyring(name);
+        PropertyPath.RingPath path = PropertyPath.keyring().rings().ring(name);
         List<ValidationIssue> errors = new ArrayList<>();
         Map<Integer, RingSnapshot.Entry> entries = new LinkedHashMap<>();
 
         for (Map.Entry<Integer, KeyringProperties.KeyDefinition> definition : ring.keys().entrySet()) {
             int id = definition.getKey();
-            PropertyPath keyPath = path.key(id);
+            PropertyPath.KeyPath keyPath = path.keys().key(id);
             KeyringProperties.KeyDefinition key = definition.getValue();
             Instant start = requireNonNullElse(key.activeFrom(), Instant.EPOCH);
             String algorithmName = key.algorithm();
@@ -73,10 +73,10 @@ public final class RingValidator {
         return new Result(errors, lifecycle.warnings(), errors.isEmpty() ? Optional.of(snapshot) : Optional.empty());
     }
 
-    private static @Nullable KeyMaterial material(KeyringProperties.KeyDefinition key, PropertyPath path,
+    private static @Nullable KeyMaterial material(KeyringProperties.KeyDefinition key, PropertyPath.KeyPath path,
                                                   List<ValidationIssue> errors) {
         KeyringProperties.KeyDefinition.Material configured = key.material();
-        PropertyPath materialPath = path.material();
+        PropertyPath.MaterialPath materialPath = path.material();
         String secret = configured.secret();
         String password = configured.password();
         String salt = configured.salt();

@@ -13,7 +13,8 @@ public final class KeyringEncryptorRegistrar implements BeanRegistrar {
     @Override
     public void register(BeanRegistry registry, Environment environment) {
         Map<String, KeyringProperties.KeySet> rings = Binder.get(environment)
-                .bind(PropertyPath.keyrings().toString(), Bindable.mapOf(String.class, KeyringProperties.KeySet.class))
+                .bind(PropertyPath.keyring().rings().toString(),
+                        Bindable.mapOf(String.class, KeyringProperties.KeySet.class))
                 .orElse(Map.of());
         rings.forEach((name, ring) -> registry.registerBean(name + "Encryptor", KeyringEncryptor.class, spec -> {
             if (ring.primary()) {
