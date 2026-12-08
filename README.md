@@ -14,7 +14,7 @@ Add the starter to each service that encrypts or decrypts values:
 </dependency>
 ```
 
-Until a release is published, run `./mvnw install` in this repository to make the snapshot available locally. Generate an AES key containing exactly 32 random bytes with `openssl rand -base64 32`; the validator requires this exact key size. For password-based keys, use a strong password from your secret manager and generate a 16-byte salt with `openssl rand -hex 16`. The validator accepts salts of at least 8 bytes, while 16 bytes is the recommended size. Store all key material in your secret manager and inject it through environment variables.
+Until a release is published, run `./mvnw install` in this repository to make the snapshot available locally. Generate a Base64 AES key with `openssl rand -base64 32`. AES keys of 16, 24, or 32 random bytes are accepted; 32 bytes is recommended. For password-based keys, use a strong password from your secret manager and generate a 16-byte salt with `openssl rand -hex 16`. The validator accepts salts of at least 8 bytes, while 16 bytes is recommended. Store all key material in your secret manager and inject it through environment variables.
 
 ```yaml
 keyring:
@@ -43,13 +43,13 @@ keyring:
           salt: ${PAYMENT_SALT}
 ```
 
-An omitted `active-from` means the Unix epoch. An omitted `algorithm` means `aes-gcm`. A ring with a single key needs no timestamps. A key ID is an integer from 0 to 255. Each key needs either a 32-byte Base64 secret or a password and a hex salt of at least eight bytes.
+An omitted `active-from` means the Unix epoch. An omitted `algorithm` means `aes-gcm`. A ring with a single key needs no timestamps. A key ID is an integer from 0 to 255. Each key needs either a Base64 AES key containing 16, 24, or 32 bytes, or a password and a hex salt of at least eight bytes.
 
 `reload-interval` defaults to five minutes; set it to `0` to disable periodic reloads. `warn-before` defaults to seven days. `ciphertext-encoding` defaults to standard Base64 and also accepts `base64-url` (URL-safe Base64 without padding). Decryption accepts either encoding.
 
 ## Algorithms and validation
 
-The built-in `aes-gcm` algorithm encrypts and decrypts with a 32-byte secret or a password and salt. The built-in `aes-cbc` algorithm is decrypt-only and accepts password plus salt for legacy ciphertexts. A decrypt-only key cannot be selected for encryption. Applications can add an `EncryptionAlgorithm` bean; duplicate algorithm names are rejected.
+The built-in `aes-gcm` algorithm encrypts and decrypts with a 16, 24, or 32-byte AES key (32 bytes recommended), or a password and salt. The built-in `aes-cbc` algorithm is decrypt-only and accepts password plus salt for legacy ciphertexts. A decrypt-only key cannot be selected for encryption. Applications can add an `EncryptionAlgorithm` bean; duplicate algorithm names are rejected.
 
 At startup and on reload, the starter checks key IDs, key material, algorithm names, activation times, expiration times, active-key coverage, and the configured ciphertext lifetime. Reloads also reject a change to the algorithm or material of an existing key ID. Error messages include the relevant property path. Key material is omitted from property and key-material string representations and is not included in reload failure logs.
 

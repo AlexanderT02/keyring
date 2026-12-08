@@ -75,8 +75,8 @@ public final class RingValidator {
         if (nonNull(secret) && isNull(password) && isNull(salt)) {
             try {
                 byte[] decoded = Base64.getDecoder().decode(secret);
-                if (decoded.length != 32) {
-                    errors.add(path + ".secret must decode to exactly 32 bytes");
+                if (decoded.length != 16 && decoded.length != 24 && decoded.length != 32) {
+                    errors.add(path + ".secret must decode to 16, 24, or 32 bytes for AES");
                     return null;
                 }
                 return new KeyMaterial.Secret(new SecretKeySpec(decoded, "AES"));
