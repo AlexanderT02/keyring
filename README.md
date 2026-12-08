@@ -66,6 +66,12 @@ public TokenService(@Qualifier("customerEncryptor") KeyringEncryptor customerEnc
 
 The encryptor supports both `String` and `byte[]` values. Ciphertext uses an explicit `b64:` or `b64url:` prefix, followed by a versioned header, key ID, and encrypted bytes. Each key emits its configured representation (standard Base64 by default, or Base64URL without padding). Decryption reads the prefix and selects the corresponding decoder directly. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
 
+## Security considerations
+
+The built-in `aes-gcm` algorithm uses Spring Security's `AesGcmBytesEncryptor`, which does not support additional authenticated data (AAD). The ciphertext header (version and key ID) and the ring name are therefore not cryptographically bound to the encrypted bytes. Tampering with the header still fails authentication, because a different key or a modified payload does not verify. However, a ciphertext from one ring can be decrypted by another ring when both rings contain the same key ID with the same key material. **Never reuse key material across rings** if values must not be accepted outside the ring that produced them.
+
+Password-based keys are derived by Spring Security with PBKDF2-HMAC-SHA256 and 600,000 iterations. This derivation runs whenever a key is validated, which includes every reload, so each password-based key costs noticeable CPU time per reload. Prefer random `secret` keys; use `password` and `salt` only when a password is given by an existing system.
+
 ## Rotate keys
 
 1. Add a new key ID with `active-from` in the future. Give every service enough time to load it; use a lead time comfortably longer than `reload-interval`.
