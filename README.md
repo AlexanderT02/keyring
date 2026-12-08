@@ -14,7 +14,7 @@ Add the starter to each service that encrypts or decrypts values:
 </dependency>
 ```
 
-Until a release is published, run `mvn install` in this repository to make the snapshot available locally. Generate a 32-byte Base64 key with `openssl rand -base64 32`, or a password salt with `openssl rand -hex 16`. Store key material in your secret manager and inject it through environment variables.
+Until a release is published, run `./mvnw install` in this repository to make the snapshot available locally. Generate a 32-byte Base64 key with `openssl rand -base64 32`, or a password salt with `openssl rand -hex 16`. Store key material in your secret manager and inject it through environment variables.
 
 ```yaml
 keyring:
@@ -107,4 +107,4 @@ Wait for old-key decrypt traffic to fall to zero, then retain it through its con
 
 ## Build
 
-Run `mvn verify` with Java 25. `examples/demo` contains a small application that can be started after `mvn install` with `mvn -f examples/demo/pom.xml spring-boot:run`.
+Run `./mvnw verify` on macOS/Linux or `.\mvnw.cmd verify` on Windows with Java 25. The wrapper uses Maven 3.9.16, which runs cleanly on Java 25. `examples/demo` contains a small application that can be started after `./mvnw install` with `./mvnw -f examples/demo/pom.xml spring-boot:run`.
