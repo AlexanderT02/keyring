@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring.source;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.PropertyPath;
 
 import java.util.Map;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -18,7 +19,7 @@ public final class PropertiesKeyringSource implements KeyringSource {
     @Override
     public Map<String, KeyringProperties.KeySet> load() {
         return Map.copyOf(Binder.get(environment)
-                .bind("keyring.rings", Bindable.mapOf(String.class, KeyringProperties.KeySet.class))
+                .bind(PropertyPath.keyrings().toString(), Bindable.mapOf(String.class, KeyringProperties.KeySet.class))
                 .orElse(Map.of()));
     }
 }

@@ -32,7 +32,7 @@ class RingValidatorTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidConfigurations")
     void rejectsInvalidConfiguration(String description, Map<Integer, KeyringProperties.KeyDefinition> keys,
-                                     Duration lifetime, String expectedPath) {
+                                     Duration lifetime, PropertyPath expectedPath) {
         // Given: a ring that violates one validation rule.
         KeyringProperties.KeySet ring = GENERATOR.ring(false, lifetime, keys);
 
@@ -40,39 +40,40 @@ class RingValidatorTests {
         List<ValidationIssue> errors = validator.validate("customer", ring, null, NOW, Duration.ofDays(7)).errors();
 
         // Then: the error identifies the offending property.
-        assertThat(errors).anyMatch(error -> error.toString().contains(expectedPath));
+        assertThat(errors).anyMatch(error -> error.path().equals(expectedPath));
     }
 
     static Stream<Arguments> invalidConfigurations() {
         KeyringProperties.KeyDefinition valid = GENERATOR.secretKey(1);
         KeyringProperties.KeyDefinition second = GENERATOR.secretKey(2, LATER, null);
         return Stream.of(
-                Arguments.of("key ID", Map.of(256, valid), null, "keys.256"),
+                Arguments.of("key ID", Map.of(256, valid), null, PropertyPath.keyring("customer").key(256)),
                 Arguments.of("missing material", Map.of(1, key(null, null, null, null, null, null)),
-                        null, "keys.1"),
+                        null, PropertyPath.keyring("customer").key(1).material()),
                 Arguments.of("both materials", Map.of(1, key("aes-gcm", valid.material().secret(), "password",
-                        "0011223344556677", null, null)), null, "keys.1"),
+                        "0011223344556677", null, null)), null, PropertyPath.keyring("customer").key(1).material()),
                 Arguments.of("invalid Base64", Map.of(1, key("aes-gcm", "!", null, null, null, null)),
-                        null, "keys.1.material.secret"),
+                        null, PropertyPath.keyring("customer").key(1).material().secret()),
                 Arguments.of("short secret", Map.of(1, key("aes-gcm", "AA==", null, null, null, null)),
-                        null, "keys.1.material.secret"),
+                        null, PropertyPath.keyring("customer").key(1).material().secret()),
                 Arguments.of("invalid salt", Map.of(1, key("aes-gcm", null, "password", "xy", null, null)),
-                        null, "keys.1.material.salt"),
+                        null, PropertyPath.keyring("customer").key(1).material().salt()),
                 Arguments.of("short salt", Map.of(1, key("aes-gcm", null, "password", "0011", null, null)),
-                        null, "keys.1.material.salt"),
+                        null, PropertyPath.keyring("customer").key(1).material().salt()),
                 Arguments.of("unknown algorithm", Map.of(1, key("unknown", valid.material().secret(), null, null,
-                        null, null)), null, "keys.1.algorithm"),
+                        null, null)), null, PropertyPath.keyring("customer").key(1).algorithm()),
                 Arguments.of("duplicate activation", Map.of(1, valid, 2, GENERATOR.secretKey(2)),
-                        null, "keys.2.active-from"),
+                        null, PropertyPath.keyring("customer").key(2).activeFrom()),
                 Arguments.of("invalid expiry", Map.of(1, GENERATOR.secretKey(1, null, Instant.EPOCH)),
-                        Duration.ofHours(1), "keys.1.decrypt-until"),
+                        Duration.ofHours(1), PropertyPath.keyring("customer").key(1).decryptUntil()),
                 Arguments.of("decrypt-only ring", Map.of(2, key("aes-cbc", null, "password",
-                        "0011223344556677", null, null)), null, "keys.2.algorithm"),
-                Arguments.of("no active key", Map.of(1, second), null, "keyring.rings.customer"),
+                        "0011223344556677", null, null)), null,
+                        PropertyPath.keyring("customer").key(2).algorithm()),
+                Arguments.of("no active key", Map.of(1, second), null, PropertyPath.keyring("customer")),
                 Arguments.of("missing lifetime", Map.of(1, GENERATOR.secretKey(1, null, LATER), 2, second),
-                        null, "max-ciphertext-lifetime"),
+                        null, PropertyPath.keyring("customer").maxCiphertextLifetime()),
                 Arguments.of("short overlap", Map.of(1, GENERATOR.secretKey(1, null, LATER), 2, second),
-                        Duration.ofHours(1), "keys.1.decrypt-until"));
+                        Duration.ofHours(1), PropertyPath.keyring("customer").key(1).decryptUntil()));
     }
 
     @Test
@@ -86,7 +87,8 @@ class RingValidatorTests {
                 GENERATOR.secretKey(2))), previous, NOW, Duration.ofDays(7)).errors();
 
         // Then: the changed key ID is rejected.
-        assertThat(errors).anyMatch(error -> error.toString().contains("keyring.rings.customer.keys.1"));
+        assertThat(errors).anyMatch(error -> error.path().value()
+                .contains(PropertyPath.keyring("customer").key(1).toString()));
     }
 
     @Test
@@ -104,7 +106,8 @@ class RingValidatorTests {
                 NOW, Duration.ofDays(7)).errors();
 
         // Then: changing the algorithm of an existing ID is rejected.
-        assertThat(errors).anyMatch(error -> error.toString().contains("keyring.rings.customer.keys.1"));
+        assertThat(errors).anyMatch(error -> error.path().value()
+                .contains(PropertyPath.keyring("customer").key(1).toString()));
     }
 
     @Test
@@ -133,7 +136,8 @@ class RingValidatorTests {
                 GENERATOR.secretKey(2))), previous, NOW, Duration.ofDays(7)).warnings();
 
         // Then: the old key's removal is reported.
-        assertThat(warnings).anyMatch(warning -> warning.toString().contains("keys.1 disappeared"));
+        assertThat(warnings).containsExactly(new ValidationIssue(PropertyPath.keyring("customer").key(1),
+                "disappeared before decrypt-until"));
     }
 
     private static KeyringProperties.KeySet ring(Map<Integer, KeyringProperties.KeyDefinition> keys) {

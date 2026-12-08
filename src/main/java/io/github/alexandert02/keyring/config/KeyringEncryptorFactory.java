@@ -34,7 +34,8 @@ final class KeyringEncryptorFactory {
 
         Map<String, KeyringProperties.KeySet> definitions = source.load();
         if (!definitions.keySet().equals(properties.rings().keySet())) {
-            throw new KeyringConfigurationException("keyring.rings names must match the configured rings");
+            throw new KeyringConfigurationException(PropertyPath.keyrings()
+                    + " names must match the configured rings");
         }
 
         Instant now = clock.instant();

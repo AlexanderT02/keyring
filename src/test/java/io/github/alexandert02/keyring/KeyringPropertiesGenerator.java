@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 
 import java.time.Duration;
@@ -74,28 +75,28 @@ final class KeyringPropertiesGenerator {
 
         String[] propertyValues() {
             List<String> values = new ArrayList<>();
-            values.add("keyring.ciphertext-encoding=" + encoding.name().toLowerCase(java.util.Locale.ROOT)
+            values.add(PropertyPath.keyring().ciphertextEncoding() + "="
+                    + encoding.name().toLowerCase(java.util.Locale.ROOT)
                     .replace('_', '-'));
             rings.forEach((name, builder) -> {
                 KeyringProperties.KeySet ring = builder.build();
-                String ringPath = "keyring.rings." + name;
-                values.add(ringPath + ".primary=" + ring.primary());
-                addIfPresent(values, ringPath + ".max-ciphertext-lifetime", ring.maxCiphertextLifetime());
+                PropertyPath ringPath = PropertyPath.keyring(name);
+                values.add(ringPath.primary() + "=" + ring.primary());
+                addIfPresent(values, ringPath.maxCiphertextLifetime(), ring.maxCiphertextLifetime());
                 ring.keys().forEach((id, key) -> {
-                    String keyPath = ringPath + ".keys." + id;
-            addIfPresent(values, keyPath + ".algorithm", key.algorithm());
-                    String materialPath = keyPath + ".material";
-                    addIfPresent(values, materialPath + ".secret", key.material().secret());
-                    addIfPresent(values, materialPath + ".password", key.material().password());
-                    addIfPresent(values, materialPath + ".salt", key.material().salt());
-                    addIfPresent(values, keyPath + ".active-from", key.activeFrom());
-                    addIfPresent(values, keyPath + ".decrypt-until", key.decryptUntil());
+                    PropertyPath keyPath = ringPath.key(id);
+                    addIfPresent(values, keyPath.algorithm(), key.algorithm());
+                    addIfPresent(values, keyPath.material().secret(), key.material().secret());
+                    addIfPresent(values, keyPath.material().password(), key.material().password());
+                    addIfPresent(values, keyPath.material().salt(), key.material().salt());
+                    addIfPresent(values, keyPath.activeFrom(), key.activeFrom());
+                    addIfPresent(values, keyPath.decryptUntil(), key.decryptUntil());
                 });
             });
             return values.toArray(String[]::new);
         }
 
-        private void addIfPresent(List<String> values, String path, @Nullable Object value) {
+        private void addIfPresent(List<String> values, PropertyPath path, @Nullable Object value) {
             if (nonNull(value)) {
                 values.add(path + "=" + value);
             }

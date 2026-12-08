@@ -1,5 +1,6 @@
 package io.github.alexandert02.keyring.crypto;
 
+import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
 import io.github.alexandert02.keyring.ring.RingSnapshot;
@@ -51,7 +52,8 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
     @Override
     public byte[] encrypt(byte[] plaintext) {
         Entry active = snapshot.get().activeKeyAt(clock.instant())
-                .orElseThrow(() -> new KeyringConfigurationException("keyring.rings." + ring + " has no active key"));
+                .orElseThrow(() -> new KeyringConfigurationException(
+                        PropertyPath.keyring(ring) + " has no active key"));
         byte[] encrypted = active.encryptor().encrypt(plaintext);
         byte[] packed = new byte[encrypted.length + 2];
         packed[0] = FORMAT_VERSION;

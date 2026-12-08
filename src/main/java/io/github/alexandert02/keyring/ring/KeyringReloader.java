@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring.ring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.source.KeyringSource;
@@ -62,7 +63,7 @@ public final class KeyringReloader implements SmartLifecycle {
         try {
             Map<String, KeyringProperties.KeySet> definitions = source.load();
             if (!definitions.keySet().equals(encryptors.keySet())) {
-                throw new KeyringConfigurationException("keyring.rings names cannot change on reload");
+                throw new KeyringConfigurationException(PropertyPath.keyrings() + " names cannot change on reload");
             }
             Map<String, RingSnapshot> next = new LinkedHashMap<>();
             List<ValidationIssue> warnings = new ArrayList<>();
@@ -104,7 +105,8 @@ public final class KeyringReloader implements SmartLifecycle {
             return;
         }
         if (interval.isNegative() || (!interval.isZero() && interval.toMillis() == 0)) {
-            throw new KeyringConfigurationException("keyring.reload-interval must be zero or at least one millisecond");
+            throw new KeyringConfigurationException(PropertyPath.keyring().reloadInterval()
+                    + " must be zero or at least one millisecond");
         }
         running = true;
         if (!interval.isZero() && !encryptors.isEmpty()) {

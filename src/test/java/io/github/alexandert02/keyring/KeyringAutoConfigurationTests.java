@@ -2,6 +2,7 @@ package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringAutoConfiguration;
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
@@ -213,7 +214,8 @@ class KeyringAutoConfigurationTests {
             Throwable actual = context.getStartupFailure();
 
             // Then: startup fails before an incomplete set of encryptors is exposed.
-            assertThat(actual).hasStackTraceContaining("keyring.rings names must match the configured rings");
+            assertThat(actual).hasStackTraceContaining(PropertyPath.keyrings()
+                    + " names must match the configured rings");
         });
     }
 
@@ -269,7 +271,8 @@ class KeyringAutoConfigurationTests {
             Throwable actual = context.getStartupFailure();
 
             // Then: startup fails and identifies the property path.
-            assertThat(actual).hasStackTraceContaining("keyring.rings.customer.keys.1.material.secret");
+            assertThat(actual).hasStackTraceContaining(PropertyPath.keyring("customer").key(1)
+                    .material().secret().toString());
         });
     }
 

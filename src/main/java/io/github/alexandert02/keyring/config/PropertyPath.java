@@ -10,54 +10,82 @@ public record PropertyPath(String value) {
     }
 
     public static PropertyPath keyring(String name) {
-        return new PropertyPath("keyring").rings().entry(name);
+        return keyring().rings().appendEntry(name);
+    }
+
+    public static PropertyPath keyring() {
+        return new PropertyPath("keyring");
+    }
+
+    public static PropertyPath keyrings() {
+        return keyring().rings();
     }
 
     public PropertyPath rings() {
-        return property("rings");
+        return appendProperty("rings");
     }
 
     public PropertyPath keys() {
-        return property("keys");
+        return appendProperty("keys");
     }
 
     public PropertyPath key(int id) {
-        return keys().entry(id);
+        return keys().appendEntry(id);
     }
 
     public PropertyPath algorithm() {
-        return property("algorithm");
+        return appendProperty("algorithm");
+    }
+
+    public PropertyPath primary() {
+        return appendProperty("primary");
     }
 
     public PropertyPath material() {
-        return property("material");
+        return appendProperty("material");
     }
 
     public PropertyPath secret() {
-        return property("secret");
+        return appendProperty("secret");
+    }
+
+    public PropertyPath password() {
+        return appendProperty("password");
     }
 
     public PropertyPath salt() {
-        return property("salt");
+        return appendProperty("salt");
     }
 
     public PropertyPath activeFrom() {
-        return property("active-from");
+        return appendProperty("active-from");
     }
 
     public PropertyPath decryptUntil() {
-        return property("decrypt-until");
+        return appendProperty("decrypt-until");
     }
 
     public PropertyPath maxCiphertextLifetime() {
-        return property("max-ciphertext-lifetime");
+        return appendProperty("max-ciphertext-lifetime");
     }
 
-    public PropertyPath property(String name) {
+    public PropertyPath ciphertextEncoding() {
+        return appendProperty("ciphertext-encoding");
+    }
+
+    public PropertyPath reloadInterval() {
+        return appendProperty("reload-interval");
+    }
+
+    public PropertyPath warnBefore() {
+        return appendProperty("warn-before");
+    }
+
+    private PropertyPath appendProperty(String name) {
         return new PropertyPath(value + "." + requireNonNull(name));
     }
 
-    public PropertyPath entry(Object key) {
+    private PropertyPath appendEntry(Object key) {
         return new PropertyPath(value + "." + requireNonNull(key));
     }
 
