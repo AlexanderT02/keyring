@@ -1,24 +1,21 @@
 package io.github.alexandert02.keyring.ring;
 
 import io.github.alexandert02.keyring.config.KeyringConfigurationException;
-import io.github.alexandert02.keyring.config.ValidationIssue;
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.KeyringProperties.KeyDefinition;
 import io.github.alexandert02.keyring.config.PropertyPath;
-import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
+import io.github.alexandert02.keyring.config.ValidationIssue;
 import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
+import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.InvalidKeyMaterialException;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,7 +27,21 @@ import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 import static java.util.Objects.requireNonNullElse;
 
+/**
+ * Turns the configuration of one ring into a validated {@link RingSnapshot}.
+ *
+ * <p>Validation runs in two phases:
+ * <ol>
+ *     <li><b>Keys:</b> each key definition is checked on its own. Its algorithm must exist, its material must be
+ *     well-formed, and the algorithm must accept the material. Valid keys become snapshot entries.</li>
+ *     <li><b>Ring:</b> the entries are checked together, for example for an active key, overlapping lifetimes, and
+ *     unchanged keys compared with the {@code previous} snapshot (see {@link RingSnapshot}).</li>
+ * </ol>
+ * All problems are collected instead of stopping at the first one, so a single run reports everything to fix.
+ */
 public final class RingValidator {
+
+    private static final int MIN_SALT_BYTES = 8;
 
     private final EncryptionAlgorithms algorithms;
 
@@ -42,126 +53,117 @@ public final class RingValidator {
                            Instant now, Duration warnBefore) {
         PropertyPath.RingPath path = PropertyPath.keyring().rings().ring(name);
         List<ValidationIssue> errors = new ArrayList<>();
-        Map<Integer, RingSnapshot.Entry> entries = new LinkedHashMap<>();
 
-        for (Map.Entry<Integer, KeyringProperties.KeyDefinition> definition : new TreeMap<>(ring.keys()).entrySet()) {
-            int id = definition.getKey();
-            PropertyPath.KeyPath keyPath = path.keys().key(id);
-            KeyringProperties.KeyDefinition key = definition.getValue();
-            Instant start = requireNonNullElse(key.activeFrom(), Instant.EPOCH);
-            String algorithmName = key.algorithm();
-            Optional<EncryptionAlgorithm> configuredAlgorithm = algorithms.find(algorithmName);
-            if (configuredAlgorithm.isEmpty()) {
-                errors.add(new ValidationIssue(keyPath.algorithm(),
-                        "is unknown; available algorithms: " + algorithms.names()));
-                continue;
-            }
-            EncryptionAlgorithm algorithm = configuredAlgorithm.orElseThrow();
-            KeyMaterial material = material(key, keyPath, errors);
-            if (isNull(material)) {
-                continue;
-            }
-            String fingerprint = fingerprint(algorithmName, material);
-            Optional<BytesEncryptor> encryptor = reusableEncryptor(previous, id, fingerprint)
-                    .or(() -> createEncryptor(algorithm, material, keyPath, errors));
-            if (encryptor.isEmpty()) {
-                continue;
-            }
-            entries.put(id, new RingSnapshot.Entry(id, algorithmName, algorithm.decryptOnly(),
-                    requireNonNullElse(key.ciphertextEncoding(), CiphertextEncoding.BASE64),
-                    encryptor.orElseThrow(), start, key.decryptUntil(), fingerprint));
-        }
+        // Phase 1: validate each key on its own.
+        List<RingSnapshot.Entry> entries = new ArrayList<>();
+        new TreeMap<>(ring.keys()).forEach((id, key) ->
+                entry(id, key, path.keys().key(id), previous, errors).ifPresent(entries::add));
 
-        RingSnapshot snapshot = new RingSnapshot(name, ring.maxCiphertextLifetime(), entries.values());
+        // Phase 2: validate the keys together as a ring.
+        RingSnapshot snapshot = new RingSnapshot(name, ring.maxCiphertextLifetime(), entries);
         RingSnapshot.LifecycleResult lifecycle = snapshot.validate(previous, now, warnBefore);
         errors.addAll(lifecycle.errors());
+
         return new Result(errors, lifecycle.warnings(), errors.isEmpty() ? Optional.of(snapshot) : Optional.empty());
     }
 
-    private static @Nullable KeyMaterial material(KeyringProperties.KeyDefinition key, PropertyPath.KeyPath path,
+    private Optional<RingSnapshot.Entry> entry(int id, KeyDefinition key, PropertyPath.KeyPath path,
+                                               @Nullable RingSnapshot previous, List<ValidationIssue> errors) {
+        Optional<EncryptionAlgorithm> algorithm = algorithm(key.algorithm(), path, errors);
+        Optional<KeyMaterial> material = material(key.material(), path.material(), errors);
+        if (algorithm.isEmpty() || material.isEmpty()) {
+            return Optional.empty();
+        }
+        String fingerprint = KeyFingerprint.of(key.algorithm(), material.get());
+        return encryptor(algorithm.get(), material.get(), fingerprint, id, path, previous, errors)
+                .map(encryptor -> new RingSnapshot.Entry(id, key.algorithm(), algorithm.get().decryptOnly(),
+                        requireNonNullElse(key.ciphertextEncoding(), CiphertextEncoding.BASE64), encryptor,
+                        requireNonNullElse(key.activeFrom(), Instant.EPOCH), key.decryptUntil(), fingerprint));
+    }
+
+    /** Step 1: the configured algorithm must be registered. */
+    private Optional<EncryptionAlgorithm> algorithm(String name, PropertyPath.KeyPath path,
+                                                    List<ValidationIssue> errors) {
+        Optional<EncryptionAlgorithm> algorithm = algorithms.find(name);
+        if (algorithm.isEmpty()) {
+            errors.add(new ValidationIssue(path.algorithm(), "is unknown; available algorithms: " + algorithms.names()));
+        }
+        return algorithm;
+    }
+
+    /** Step 2: exactly one kind of material must be configured, and it must be well-formed. */
+    private static Optional<KeyMaterial> material(KeyDefinition.Material configured, PropertyPath.MaterialPath path,
                                                   List<ValidationIssue> errors) {
-        KeyringProperties.KeyDefinition.Material configured = key.material();
-        PropertyPath.MaterialPath materialPath = path.material();
         String secret = configured.secret();
         String password = configured.password();
         String salt = configured.salt();
         if (nonNull(secret) && isNull(password) && isNull(salt)) {
-            try {
-                return new KeyMaterial.Secret(Base64.getDecoder().decode(secret));
-            }
-            catch (IllegalArgumentException ex) {
-                errors.add(new ValidationIssue(materialPath.secret(), "must be valid Base64"));
-                return null;
-            }
+            return secret(secret, path, errors);
         }
         if (isNull(secret) && nonNull(password) && nonNull(salt)) {
-            try {
-                byte[] decoded = HexFormat.of().parseHex(salt);
-                if (decoded.length < 8) {
-                    errors.add(new ValidationIssue(materialPath.salt(),
-                            "must contain at least 8 bytes of hex"));
-                    return null;
-                }
-                return new KeyMaterial.Password(password, salt);
-            }
-            catch (IllegalArgumentException ex) {
-                errors.add(new ValidationIssue(materialPath.salt(), "must be valid hex"));
-                return null;
-            }
+            return password(password, salt, path, errors);
         }
-        errors.add(new ValidationIssue(materialPath, "must have either secret or password and salt"));
-        return null;
+        errors.add(new ValidationIssue(path, "must have either secret or password and salt"));
+        return Optional.empty();
     }
 
-    private static Optional<BytesEncryptor> createEncryptor(EncryptionAlgorithm algorithm, KeyMaterial material,
-                                                            PropertyPath.KeyPath path, List<ValidationIssue> errors) {
+    private static Optional<KeyMaterial> secret(String secret, PropertyPath.MaterialPath path,
+                                                List<ValidationIssue> errors) {
+        try {
+            return Optional.of(new KeyMaterial.Secret(Base64.getDecoder().decode(secret)));
+        }
+        catch (IllegalArgumentException ex) {
+            errors.add(new ValidationIssue(path.secret(), "must be valid Base64"));
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<KeyMaterial> password(String password, String salt, PropertyPath.MaterialPath path,
+                                                  List<ValidationIssue> errors) {
+        byte[] decodedSalt;
+        try {
+            decodedSalt = HexFormat.of().parseHex(salt);
+        }
+        catch (IllegalArgumentException ex) {
+            errors.add(new ValidationIssue(path.salt(), "must be valid hex"));
+            return Optional.empty();
+        }
+        if (decodedSalt.length < MIN_SALT_BYTES) {
+            errors.add(new ValidationIssue(path.salt(), "must contain at least " + MIN_SALT_BYTES + " bytes of hex"));
+            return Optional.empty();
+        }
+        return Optional.of(new KeyMaterial.Password(password, salt));
+    }
+
+    /**
+     * Step 3: the algorithm must accept the material. An unchanged key reuses its encryptor from the previous
+     * snapshot, so expensive key derivation does not run on every reload.
+     */
+    private static Optional<BytesEncryptor> encryptor(EncryptionAlgorithm algorithm, KeyMaterial material,
+                                                      String fingerprint, int id, PropertyPath.KeyPath path,
+                                                      @Nullable RingSnapshot previous, List<ValidationIssue> errors) {
+        Optional<BytesEncryptor> unchanged = Optional.ofNullable(previous)
+                .flatMap(snapshot -> snapshot.findKey(id))
+                .filter(entry -> entry.fingerprint().equals(fingerprint))
+                .map(RingSnapshot.Entry::encryptor);
+        if (unchanged.isPresent()) {
+            return unchanged;
+        }
         try {
             return Optional.of(algorithm.create(material));
         }
         catch (InvalidKeyMaterialException ex) {
-            errors.add(new ValidationIssue(materialPath(path, material), ex.getMessage()));
+            PropertyPath materialPath = switch (material) {
+                case KeyMaterial.Secret _ -> path.material().secret();
+                case KeyMaterial.Password _ -> path.material().password();
+            };
+            errors.add(new ValidationIssue(materialPath, ex.getMessage()));
         }
         catch (RuntimeException ex) {
             // Other exception messages may contain key material.
             errors.add(new ValidationIssue(path.algorithm(), "cannot use the configured key material"));
         }
         return Optional.empty();
-    }
-
-    /** Reuses an unchanged key's encryptor, so expensive key derivation does not run on every reload. */
-    private static Optional<BytesEncryptor> reusableEncryptor(@Nullable RingSnapshot previous, int id,
-                                                              String fingerprint) {
-        return Optional.ofNullable(previous)
-                .flatMap(snapshot -> snapshot.findKey(id))
-                .filter(entry -> entry.fingerprint().equals(fingerprint))
-                .map(RingSnapshot.Entry::encryptor);
-    }
-
-    private static PropertyPath materialPath(PropertyPath.KeyPath path, KeyMaterial material) {
-        return switch (material) {
-            case KeyMaterial.Secret _ -> path.material().secret();
-            case KeyMaterial.Password _ -> path.material().password();
-        };
-    }
-
-    private static String fingerprint(String algorithm, KeyMaterial material) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update(algorithm.getBytes(StandardCharsets.UTF_8));
-            digest.update((byte) 0);
-            switch (material) {
-                case KeyMaterial.Secret(var key) -> digest.update(key);
-                case KeyMaterial.Password(var password, var salt) -> {
-                    digest.update(password.getBytes(StandardCharsets.UTF_8));
-                    digest.update((byte) 0);
-                    digest.update(HexFormat.of().parseHex(salt));
-                }
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        }
-        catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is unavailable", ex);
-        }
     }
 
     public record Result(List<ValidationIssue> errors, List<ValidationIssue> warnings,
