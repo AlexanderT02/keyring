@@ -3,7 +3,6 @@ package io.github.alexandert02.keyring;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
 import java.util.Base64;
-import java.util.Map;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 
@@ -21,8 +20,8 @@ class SecretRedactionTests {
         String salt = "0011223344556677";
         KeyringProperties.Key propertyKey = new KeyringProperties.Key("aes-gcm", secret, password,
                 salt, null, null);
-        KeyringProperties properties = generator.withRings(
-                Map.of("customer", generator.ring(Map.of(1, propertyKey))));
+        KeyringProperties properties = generator.builder()
+                .ring("customer", ring -> ring.key(1, propertyKey)).build();
         KeyMaterial.Secret secretMaterial = new KeyMaterial.Secret(new SecretKeySpec(new byte[32], "AES"));
         KeyMaterial.Password passwordMaterial = new KeyMaterial.Password(password, salt);
 

@@ -47,7 +47,10 @@ class KeyringAutoConfigurationTests {
     void registersOneEncryptorPerRing() {
         // Given: two configured rings.
         ApplicationContextRunner configured = contextRunner.withPropertyValues(
-                generator.secretProperty("customer", 1), generator.secretProperty("payment", 1));
+                generator.builder()
+                        .ring("customer", ring -> ring.secretKey(1))
+                        .ring("payment", ring -> ring.secretKey(1))
+                        .propertyValues());
 
         // When: auto-configuration creates the application context.
         configured.run(context -> {
@@ -62,8 +65,10 @@ class KeyringAutoConfigurationTests {
     void marksConfiguredPrimaryRing() {
         // Given: two configured rings and one primary ring.
         ApplicationContextRunner configured = contextRunner.withPropertyValues(
-                generator.primaryProperty("customer"), generator.secretProperty("customer", 1),
-                generator.secretProperty("payment", 1));
+                generator.builder()
+                        .ring("customer", ring -> ring.primary().secretKey(1))
+                        .ring("payment", ring -> ring.secretKey(1))
+                        .propertyValues());
 
         // When: an encryptor is injected without a qualifier.
         configured.run(context -> {
@@ -92,7 +97,8 @@ class KeyringAutoConfigurationTests {
         ApplicationContextRunner configured = contextRunner
                 .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
                 .withUserConfiguration(RegistryConfiguration.class)
-                .withPropertyValues(generator.secretProperty("customer", 1));
+                .withPropertyValues(generator.builder()
+                        .ring("customer", ring -> ring.secretKey(1)).propertyValues());
 
         // When: the configured ring encrypts a value.
         configured.run(context -> {
@@ -110,7 +116,8 @@ class KeyringAutoConfigurationTests {
         ApplicationContextRunner configured = contextRunner
                 .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
                 .withClassLoader(new FilteredClassLoader(MeterRegistry.class))
-                .withPropertyValues(generator.secretProperty("customer", 1));
+                .withPropertyValues(generator.builder()
+                        .ring("customer", ring -> ring.secretKey(1)).propertyValues());
 
         // When: the context starts and encrypts a value.
         configured.run(context -> {
@@ -126,10 +133,12 @@ class KeyringAutoConfigurationTests {
     @Test
     void usesCustomKeySource() {
         // Given: properties declare a ring, while a custom source supplies its keys.
-        KeyringSource source = () -> Map.of("customer", generator.ring(Map.of(7, generator.secretKey(7))));
+        KeyringSource source = () -> generator.builder()
+                .ring("customer", ring -> ring.secretKey(7)).build().rings();
         ApplicationContextRunner configured = contextRunner
                 .withBean(KeyringSource.class, () -> source)
-                .withPropertyValues(generator.secretProperty("customer", 1));
+                .withPropertyValues(generator.builder()
+                        .ring("customer", ring -> ring.secretKey(1)).propertyValues());
 
         // When: the context starts and encrypts a value.
         configured.run(context -> {
@@ -152,8 +161,10 @@ class KeyringAutoConfigurationTests {
         };
         ApplicationContextRunner configured = contextRunner
                 .withBean(KeyringSource.class, () -> source)
-                .withPropertyValues(generator.secretProperty("customer", 1),
-                        generator.secretProperty("payment", 1));
+                .withPropertyValues(generator.builder()
+                        .ring("customer", configuredRing -> configuredRing.secretKey(1))
+                        .ring("payment", configuredRing -> configuredRing.secretKey(1))
+                        .propertyValues());
 
         // When: the context creates both encryptors.
         configured.run(context -> {
@@ -170,7 +181,8 @@ class KeyringAutoConfigurationTests {
         KeyringSource source = Map::of;
         ApplicationContextRunner configured = contextRunner
                 .withBean(KeyringSource.class, () -> source)
-                .withPropertyValues(generator.secretProperty("customer", 1));
+                .withPropertyValues(generator.builder()
+                        .ring("customer", ring -> ring.secretKey(1)).propertyValues());
 
         // When: the context starts.
         configured.run(context -> {
@@ -188,8 +200,9 @@ class KeyringAutoConfigurationTests {
                 material -> EncryptionAlgorithm.aesGcm().create(material));
         ApplicationContextRunner configured = contextRunner
                 .withBean(EncryptionAlgorithm.class, () -> custom)
-                .withPropertyValues(generator.algorithmProperty("customer", 1, "custom"),
-                        generator.secretProperty("customer", 1));
+                .withPropertyValues(generator.builder()
+                        .ring("customer", ring -> ring.key(1, key -> key.secret(1).algorithm("custom")))
+                        .propertyValues());
 
         // When: the context starts.
         configured.run(context -> {
@@ -223,7 +236,9 @@ class KeyringAutoConfigurationTests {
     void rejectsInvalidConfigurationAtStartup() {
         // Given: a ring with invalid secret material.
         ApplicationContextRunner configured = contextRunner
-                .withPropertyValues("keyring.rings.customer.keys.1.secret=invalid");
+                .withPropertyValues(generator.builder()
+                        .ring("customer", ring -> ring.key(1, key -> key.secret("invalid")))
+                        .propertyValues());
 
         // When: the context starts.
         configured.run(context -> {

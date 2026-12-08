@@ -4,10 +4,16 @@ import io.github.alexandert02.keyring.config.KeyringProperties;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
+
+import static java.util.Objects.nonNull;
 
 final class KeyringPropertiesGenerator {
 
@@ -15,8 +21,8 @@ final class KeyringPropertiesGenerator {
         return new KeyringProperties(Duration.ofMinutes(5), Duration.ofDays(7), Map.of());
     }
 
-    KeyringProperties withRings(Map<String, KeyringProperties.Ring> rings) {
-        return new KeyringProperties(null, null, rings);
+    Builder builder() {
+        return new Builder();
     }
 
     KeyringProperties.Ring ring(Map<Integer, KeyringProperties.Key> keys) {
@@ -39,15 +45,131 @@ final class KeyringPropertiesGenerator {
                 null, null, activeFrom, decryptUntil);
     }
 
-    String secretProperty(String ring, int keyId) {
-        return "keyring.rings." + ring + ".keys." + keyId + ".secret=" + secretKey(keyId).secret();
+    final class Builder {
+
+        private final Map<String, RingBuilder> rings = new LinkedHashMap<>();
+
+        Builder ring(String name, Consumer<RingBuilder> configure) {
+            RingBuilder ring = new RingBuilder();
+            configure.accept(ring);
+            rings.put(name, ring);
+            return this;
+        }
+
+        KeyringProperties build() {
+            Map<String, KeyringProperties.Ring> builtRings = new LinkedHashMap<>();
+            rings.forEach((name, ring) -> builtRings.put(name, ring.build()));
+            return new KeyringProperties(null, null, builtRings);
+        }
+
+        String[] propertyValues() {
+            List<String> values = new ArrayList<>();
+            rings.forEach((name, builder) -> {
+                KeyringProperties.Ring ring = builder.build();
+                String ringPath = "keyring.rings." + name;
+                values.add(ringPath + ".primary=" + ring.primary());
+                addIfPresent(values, ringPath + ".max-ciphertext-lifetime", ring.maxCiphertextLifetime());
+                ring.keys().forEach((id, key) -> {
+                    String keyPath = ringPath + ".keys." + id;
+                    addIfPresent(values, keyPath + ".algorithm", key.algorithm());
+                    addIfPresent(values, keyPath + ".secret", key.secret());
+                    addIfPresent(values, keyPath + ".password", key.password());
+                    addIfPresent(values, keyPath + ".salt", key.salt());
+                    addIfPresent(values, keyPath + ".active-from", key.activeFrom());
+                    addIfPresent(values, keyPath + ".decrypt-until", key.decryptUntil());
+                });
+            });
+            return values.toArray(String[]::new);
+        }
+
+        private void addIfPresent(List<String> values, String path, @Nullable Object value) {
+            if (nonNull(value)) {
+                values.add(path + "=" + value);
+            }
+        }
     }
 
-    String primaryProperty(String ring) {
-        return "keyring.rings." + ring + ".primary=true";
+    final class RingBuilder {
+
+        private boolean primary;
+        private @Nullable Duration maxCiphertextLifetime;
+        private final Map<Integer, KeyringProperties.Key> keys = new LinkedHashMap<>();
+
+        RingBuilder primary() {
+            primary = true;
+            return this;
+        }
+
+        RingBuilder maxCiphertextLifetime(Duration lifetime) {
+            maxCiphertextLifetime = lifetime;
+            return this;
+        }
+
+        RingBuilder secretKey(int id) {
+            return key(id, key -> key.secret(id));
+        }
+
+        RingBuilder key(int id, Consumer<KeyBuilder> configure) {
+            KeyBuilder key = new KeyBuilder();
+            configure.accept(key);
+            return key(id, key.build());
+        }
+
+        RingBuilder key(int id, KeyringProperties.Key key) {
+            keys.put(id, key);
+            return this;
+        }
+
+        KeyringProperties.Ring build() {
+            return new KeyringProperties.Ring(primary, maxCiphertextLifetime, keys);
+        }
     }
 
-    String algorithmProperty(String ring, int keyId, String algorithm) {
-        return "keyring.rings." + ring + ".keys." + keyId + ".algorithm=" + algorithm;
+    final class KeyBuilder {
+
+        private @Nullable String algorithm;
+        private @Nullable String secret;
+        private @Nullable String password;
+        private @Nullable String salt;
+        private @Nullable Instant activeFrom;
+        private @Nullable Instant decryptUntil;
+
+        KeyBuilder algorithm(String value) {
+            algorithm = value;
+            return this;
+        }
+
+        KeyBuilder secret(int marker) {
+            return secret(secretKey(marker).secret());
+        }
+
+        KeyBuilder secret(String value) {
+            secret = value;
+            return this;
+        }
+
+        KeyBuilder password(String value) {
+            password = value;
+            return this;
+        }
+
+        KeyBuilder salt(String value) {
+            salt = value;
+            return this;
+        }
+
+        KeyBuilder activeFrom(Instant value) {
+            activeFrom = value;
+            return this;
+        }
+
+        KeyBuilder decryptUntil(Instant value) {
+            decryptUntil = value;
+            return this;
+        }
+
+        KeyringProperties.Key build() {
+            return new KeyringProperties.Key(algorithm, secret, password, salt, activeFrom, decryptUntil);
+        }
     }
 }
