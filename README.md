@@ -1,16 +1,110 @@
 # Keyring Spring Boot Starter
 
-This project is a Spring Boot 4.2 starter for named encryption key rings. The project is under construction; the current milestone provides the Maven build, configuration binding, and auto-configuration bootstrap. Encryption and rotation are not available yet.
+Keyring provides named key rings for encrypting values shared between Spring Boot services. It supports scheduled key activation, safe reloads, and optional Micrometer metrics. It uses Java 25 and Spring Boot 4.2.
 
-## Requirements
+## Install
 
-- Java 25
-- Maven 3.9 or newer
+Add the starter to each service that encrypts or decrypts values:
 
-Run `mvn verify` to build and test the starter. The library is meant to be added to a Spring Boot application, not launched as a standalone server. The `examples/demo` directory contains a small application for checking that Spring starts with the starter on its classpath.
+```xml
+<dependency>
+    <groupId>io.github.alexandert02</groupId>
+    <artifactId>keyring-spring-boot-starter</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
 
-## Demo
+Until a release is published, run `mvn install` in this repository to make the snapshot available locally. Generate a 32-byte Base64 key with `openssl rand -base64 32`, or a password salt with `openssl rand -hex 16`. Store key material in your secret manager and inject it through environment variables.
 
-Run `mvn install`, then `mvn -f examples/demo/pom.xml spring-boot:run`.
+```yaml
+keyring:
+  reload-interval: 5m
+  warn-before: 7d
+  rings:
+    customer:
+      primary: true
+      max-ciphertext-lifetime: 1h
+      keys:
+        1:
+          secret: ${CUSTOMER_KEY_1}
+          active-from: 2026-01-01T00:00:00Z
+          decrypt-until: 2026-12-11T00:00:00Z
+        2:
+          secret: ${CUSTOMER_KEY_2}
+          active-from: 2026-12-10T00:00:00Z
+    payment:
+      keys:
+        1:
+          password: ${PAYMENT_PASSWORD}
+          salt: ${PAYMENT_SALT}
+```
 
-The starter currently binds `keyring.reload-interval`, `keyring.warn-before`, and `keyring.rings`. The remaining keyring behavior will be added in later implementation steps.
+An omitted `active-from` means the Unix epoch. An omitted `algorithm` means `aes-gcm`. A ring with a single key needs no timestamps. A key ID is an integer from 0 to 255. Each key needs either a 32-byte Base64 secret or a password and a hex salt of at least eight bytes.
+
+Inject the encryptor by its bean name or with `@Qualifier`:
+
+```java
+public TokenService(@Qualifier("customerEncryptor") KeyringEncryptor customerEncryptor) {
+    this.customerEncryptor = customerEncryptor;
+}
+```
+
+The encryptor supports both `String` and `byte[]` values. Ciphertext is Base64URL without padding and contains a format version, key ID, and encrypted bytes. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
+
+## Rotate keys
+
+1. Add a new key ID with `active-from` in the future. Give every service enough time to load it; use a lead time comfortably longer than `reload-interval`.
+2. Verify that every instance knows the new key. The key can decrypt before `active-from`, while the old key remains active for encryption.
+3. At `active-from`, all instances with synchronized clocks switch encryption to the new key automatically. Keep clocks synchronized with NTP.
+4. Set the old key's `decrypt-until` at least `max-ciphertext-lifetime` after the switch. Remove it only after that time and after checking decryption traffic.
+
+```text
+add key 2             key 2 active              key 1 expires          remove key 1
+    |----------------------|----------------------------|------------------------|
+    all services load it    new encryption uses key 2    old data rejected
+```
+
+**NEVER change the algorithm or material of an existing key ID.** Add a new ID to change either one. A reload that changes an existing ID is rejected and the loaded keys remain in use.
+
+**If ciphertexts are stored long term, removing a key makes those values permanently unreadable. Re-encrypt them first or keep the key.**
+
+For emergency rotation after a leaked key, add a new key with `active-from` set to now and set the old key's `decrypt-until` to now. Some instances may reject traffic briefly until they reload the new configuration. `aes-cbc` is available only for decrypting legacy data and must never become the active key.
+
+## Reloads and key sources
+
+Ring names are fixed at startup, while their keys are reloaded every five minutes by default. Set `reload-interval: 0` to disable periodic reloads. A failed reload keeps the previous state. Invalid initial configuration prevents the application from starting. All validation errors identify the affected `keyring.rings` property path.
+
+The default `PropertiesKeyringSource` rebinds `keyring.rings` from the Spring environment on every load. To use Vault or a cloud secret manager, provide your own `KeyringSource` bean. Configure the ring names in properties so the starter can register their encryptor beans; the custom source supplies their current definitions. External source implementations are not included.
+
+```java
+@Bean
+KeyringSource keyringSource(SecretStore store) {
+    return () -> store.loadRings();
+}
+```
+
+Applications can also contribute an `EncryptionAlgorithm` bean. The factory receives validated `KeyMaterial`, and each algorithm name must be unique:
+
+```java
+@Bean
+EncryptionAlgorithm customAlgorithm(CustomCipherFactory factory) {
+    return EncryptionAlgorithm.of("custom", false, factory::create);
+}
+```
+
+## Metrics
+
+Micrometer is optional. With a `MeterRegistry` bean, the starter records `keyring.encrypt`, `keyring.decrypt`, `keyring.decrypt.rejected`, `keyring.reload`, `keyring.key.known`, and `keyring.active.key.age`. Add Actuator and a registry exporter in the application to expose them. Without a registry, the starter uses no-op metrics and needs no extra configuration.
+
+Before removing an old key, inspect decrypt traffic and ensure every instance knows the successor. For a Prometheus exporter, examples are:
+
+```promql
+sum by (key) (rate(keyring_decrypt_total{ring="customer"}[1h]))
+min by (instance) (keyring_key_known{ring="customer",key="2"})
+```
+
+Wait for old-key decrypt traffic to fall to zero, then retain it through its configured lifetime. Known-key metrics reveal instances that have not loaded a key scheduled to become active.
+
+## Build
+
+Run `mvn verify` with Java 25. `examples/demo` contains a small application that can be started after `mvn install` with `mvn -f examples/demo/pom.xml spring-boot:run`.
