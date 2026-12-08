@@ -3,13 +3,21 @@ package io.github.alexandert02.keyring;
 import io.github.alexandert02.keyring.config.KeyringAutoConfiguration;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
+import io.github.alexandert02.keyring.metrics.KeyringMetrics;
+import io.github.alexandert02.keyring.metrics.MicrometerKeyringMetrics;
+import io.github.alexandert02.keyring.metrics.NoOpKeyringMetrics;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 class KeyringAutoConfigurationTests {
 
@@ -64,5 +72,49 @@ class KeyringAutoConfigurationTests {
             // Then: the primary ring is selected.
             assertThat(actual).isEqualTo("customer");
         });
+    }
+
+    @Test
+    void usesMicrometerWhenRegistryIsAvailable() {
+        // Given: a MeterRegistry and one configured ring.
+        String secret = generator.secretKey(1, Instant.EPOCH, null).secret();
+        ApplicationContextRunner configured = contextRunner
+                .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
+                .withUserConfiguration(RegistryConfiguration.class)
+                .withPropertyValues("keyring.rings.customer.keys.1.secret=" + secret);
+
+        // When: the configured ring encrypts a value.
+        configured.run(context -> {
+            context.getBean(KeyringEncryptor.class).encrypt("value");
+            MeterRegistry registry = context.getBean(MeterRegistry.class);
+
+            // Then: Micrometer records the operation.
+            assertThat(registry.get("keyring.encrypt").counter().count()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void usesNoOpMetricsWithoutMicrometer() {
+        // Given: Micrometer is absent from the application classpath.
+        ApplicationContextRunner configured = contextRunner
+                .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
+                .withClassLoader(new FilteredClassLoader(MeterRegistry.class));
+
+        // When: the context starts.
+        configured.run(context -> {
+            KeyringMetrics actual = context.getBean(KeyringMetrics.class);
+
+            // Then: no-op metrics are selected.
+            assertThat(actual).isInstanceOf(NoOpKeyringMetrics.class);
+        });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class RegistryConfiguration {
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
     }
 }

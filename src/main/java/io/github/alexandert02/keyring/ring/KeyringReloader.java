@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import static java.util.Objects.nonNull;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -102,7 +103,7 @@ public final class KeyringReloader implements SmartLifecycle {
 
     @Override
     public synchronized void stop() {
-        if (Objects.nonNull(scheduler)) {
+        if (nonNull(scheduler)) {
             scheduler.shutdownNow();
             scheduler = null;
         }

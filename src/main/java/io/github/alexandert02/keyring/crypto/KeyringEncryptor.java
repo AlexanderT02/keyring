@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.util.Base64;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import static java.util.Objects.nonNull;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 
@@ -73,11 +74,11 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
             throw rejected("unknown_version");
         }
         int keyId = Byte.toUnsignedInt(packed[1]);
-        RingState.Entry key = state.get().keys().get(keyId);
+        RingState.Entry key = state.get().key(keyId);
         if (Objects.isNull(key)) {
             throw rejected("unknown_key");
         }
-        if (Objects.nonNull(key.decryptUntil()) && !key.decryptUntil().isAfter(clock.instant())) {
+        if (nonNull(key.decryptUntil()) && !key.decryptUntil().isAfter(clock.instant())) {
             throw rejected("expired_key");
         }
         try {

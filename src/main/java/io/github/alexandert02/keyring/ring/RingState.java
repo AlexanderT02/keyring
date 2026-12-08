@@ -8,10 +8,20 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 
-public record RingState(Map<Integer, Entry> keys) {
+public final class RingState {
 
-    public RingState {
-        keys = Map.copyOf(keys);
+    private final Map<Integer, Entry> keys;
+
+    public RingState(Map<Integer, Entry> keys) {
+        this.keys = Map.copyOf(keys);
+    }
+
+    public @Nullable Entry key(int id) {
+        return keys.get(id);
+    }
+
+    public List<Entry> entries() {
+        return List.copyOf(keys.values());
     }
 
     public @Nullable Entry activeAt(Instant now) {
@@ -26,7 +36,17 @@ public record RingState(Map<Integer, Entry> keys) {
         return keys.values().stream().sorted(Comparator.comparing(Entry::activeFrom)).toList();
     }
 
+    @Override
+    public String toString() {
+        return "RingState[keyIds=" + keys.keySet() + "]";
+    }
+
     public record Entry(int id, String algorithm, boolean decryptOnly, BytesEncryptor encryptor,
                         Instant activeFrom, @Nullable Instant decryptUntil, String fingerprint) {
+
+        @Override
+        public String toString() {
+            return "Entry[id=" + id + ", algorithm=" + algorithm + "]";
+        }
     }
 }

@@ -1,1 +1,2 @@
+io.github.alexandert02.keyring.metrics.MicrometerKeyringMetrics$Configuration
 io.github.alexandert02.keyring.config.KeyringAutoConfiguration

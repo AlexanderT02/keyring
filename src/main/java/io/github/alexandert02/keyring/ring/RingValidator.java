@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import static java.util.Objects.nonNull;
 import java.util.TreeSet;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -46,11 +47,11 @@ public final class RingValidator {
                 continue;
             }
             Instant start = Objects.requireNonNullElse(key.activeFrom(), Instant.EPOCH);
-            if (Objects.nonNull(key.decryptUntil()) && !key.decryptUntil().isAfter(start)) {
+            if (nonNull(key.decryptUntil()) && !key.decryptUntil().isAfter(start)) {
                 errors.add(keyPath + ".decrypt-until must be after active-from");
             }
             Integer duplicate = starts.putIfAbsent(start, id);
-            if (Objects.nonNull(duplicate)) {
+            if (nonNull(duplicate)) {
                 errors.add(keyPath + ".active-from duplicates " + path + ".keys." + duplicate + ".active-from");
             }
             String algorithmName = Objects.requireNonNullElse(key.algorithm(), "aes-gcm");
@@ -64,8 +65,8 @@ public final class RingValidator {
                 continue;
             }
             String fingerprint = fingerprint(algorithmName, material);
-            if (Objects.nonNull(previous) && previous.keys().containsKey(id)
-                    && !previous.keys().get(id).fingerprint().equals(fingerprint)) {
+            if (nonNull(previous) && nonNull(previous.key(id))
+                    && !previous.key(id).fingerprint().equals(fingerprint)) {
                 errors.add(keyPath + " cannot change algorithm or key material on reload");
             }
             try {
@@ -77,7 +78,7 @@ public final class RingValidator {
             }
         }
 
-        if (ring.keys().values().stream().anyMatch(key -> Objects.nonNull(key.decryptUntil()))) {
+        if (ring.keys().values().stream().anyMatch(key -> nonNull(key.decryptUntil()))) {
             if (Objects.isNull(ring.maxCiphertextLifetime()) || ring.maxCiphertextLifetime().isNegative()
                     || ring.maxCiphertextLifetime().isZero()) {
                 errors.add(path + ".max-ciphertext-lifetime must be positive when decrypt-until is set");
@@ -92,8 +93,8 @@ public final class RingValidator {
         List<RingState.Entry> ordered = state.orderedKeys();
         for (int i = 0; i < ordered.size(); i++) {
             RingState.Entry key = ordered.get(i);
-            if (i + 1 < ordered.size() && Objects.nonNull(key.decryptUntil())
-                    && Objects.nonNull(ring.maxCiphertextLifetime())) {
+            if (i + 1 < ordered.size() && nonNull(key.decryptUntil())
+                    && nonNull(ring.maxCiphertextLifetime())) {
                 Instant requiredUntil = ordered.get(i + 1).activeFrom().plus(ring.maxCiphertextLifetime());
                 if (key.decryptUntil().isBefore(requiredUntil)) {
                     errors.add(path + ".keys." + key.id() + ".decrypt-until must be at least "
@@ -107,13 +108,13 @@ public final class RingValidator {
         boundaries.add(now.plus(warnBefore));
         for (RingState.Entry entry : ordered) {
             boundaries.add(entry.activeFrom());
-            if (Objects.nonNull(entry.decryptUntil())) {
+            if (nonNull(entry.decryptUntil())) {
                 boundaries.add(entry.decryptUntil());
             }
         }
         for (Instant boundary : boundaries) {
             RingState.Entry active = state.activeAt(boundary);
-            if (Objects.nonNull(active) && active.decryptOnly()) {
+            if (nonNull(active) && active.decryptOnly()) {
                 errors.add(path + ".keys." + active.id() + ".algorithm is decrypt-only and would become active");
             }
             if (!boundary.isBefore(now) && !boundary.isAfter(now.plus(warnBefore)) && Objects.isNull(active)) {
@@ -121,8 +122,8 @@ public final class RingValidator {
             }
         }
 
-        if (Objects.nonNull(previous)) {
-            for (RingState.Entry old : previous.keys().values()) {
+        if (nonNull(previous)) {
+            for (RingState.Entry old : previous.entries()) {
                 if (!entries.containsKey(old.id()) && (Objects.isNull(old.decryptUntil())
                         || old.decryptUntil().isAfter(now))) {
                     warnings.add(path + ".keys." + old.id() + " disappeared before decrypt-until");
@@ -133,9 +134,9 @@ public final class RingValidator {
     }
 
     private static @Nullable KeyMaterial material(KeyringProperties.Key key, String path, List<String> errors) {
-        boolean hasSecret = Objects.nonNull(key.secret());
-        boolean hasPassword = Objects.nonNull(key.password());
-        boolean hasSalt = Objects.nonNull(key.salt());
+        boolean hasSecret = nonNull(key.secret());
+        boolean hasPassword = nonNull(key.password());
+        boolean hasSalt = nonNull(key.salt());
         if (hasSecret == (hasPassword || hasSalt) || hasPassword != hasSalt) {
             errors.add(path + " must have either secret or password and salt");
             return null;

@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import static java.util.Objects.nonNull;
 import org.jspecify.annotations.Nullable;
 
 public final class EncryptionAlgorithms {
@@ -15,7 +16,7 @@ public final class EncryptionAlgorithms {
     public EncryptionAlgorithms(Collection<EncryptionAlgorithm> provided) {
         Map<String, EncryptionAlgorithm> byName = new LinkedHashMap<>();
         for (EncryptionAlgorithm algorithm : provided) {
-            if (byName.putIfAbsent(algorithm.name(), algorithm) != null) {
+            if (nonNull(byName.putIfAbsent(algorithm.name(), algorithm))) {
                 throw new KeyringConfigurationException("Duplicate encryption algorithm: " + algorithm.name());
             }
         }
