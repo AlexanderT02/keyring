@@ -63,8 +63,8 @@ public final class KeyringReloader implements SmartLifecycle {
         try {
             Map<String, KeyringProperties.KeySet> definitions = source.load();
             if (!definitions.keySet().equals(encryptors.keySet())) {
-                throw new KeyringConfigurationException(PropertyPath.keyring().rings()
-                        + " names cannot change on reload");
+                throw new KeyringConfigurationException(List.of(new ValidationIssue(
+                        PropertyPath.keyring().rings(), "names cannot change on reload")));
             }
             Map<String, RingSnapshot> next = new LinkedHashMap<>();
             List<ValidationIssue> warnings = new ArrayList<>();
@@ -88,12 +88,19 @@ public final class KeyringReloader implements SmartLifecycle {
             return true;
         }
         catch (RuntimeException ex) {
-            // External sources may include key material in exception messages.
-            LOG.error("Keyring reload failed; previous keys remain loaded");
+            LOG.error(failureMessage(ex));
             metrics.recordReload(false);
             lastReloadSuccessful = false;
             return false;
         }
+    }
+
+    static String failureMessage(RuntimeException ex) {
+        if (ex instanceof KeyringConfigurationException configuration && !configuration.issues().isEmpty()) {
+            return "Keyring reload failed; previous keys remain loaded: " + configuration.getMessage();
+        }
+        // External sources may include key material in exception messages, so only the type is logged.
+        return "Keyring reload failed with " + ex.getClass().getName() + "; previous keys remain loaded";
     }
 
     public ReloadStatus status() {
