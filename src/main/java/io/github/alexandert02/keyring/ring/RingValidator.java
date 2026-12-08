@@ -46,12 +46,13 @@ public final class RingValidator {
             KeyringProperties.KeyDefinition key = definition.getValue();
             Instant start = requireNonNullElse(key.activeFrom(), Instant.EPOCH);
             String algorithmName = key.algorithm();
-            EncryptionAlgorithm algorithm = algorithms.get(algorithmName);
-            if (isNull(algorithm)) {
+            Optional<EncryptionAlgorithm> configuredAlgorithm = algorithms.find(algorithmName);
+            if (configuredAlgorithm.isEmpty()) {
                 errors.add(new ValidationIssue(keyPath.algorithm(),
                         "is unknown; available algorithms: " + algorithms.names()));
                 continue;
             }
+            EncryptionAlgorithm algorithm = configuredAlgorithm.orElseThrow();
             KeyMaterial material = material(key, keyPath, errors);
             if (isNull(material)) {
                 continue;
