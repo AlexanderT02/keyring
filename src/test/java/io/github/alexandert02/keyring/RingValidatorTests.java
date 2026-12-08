@@ -85,6 +85,19 @@ class RingValidatorTests {
     }
 
     @Test
+    void acceptsDecryptOnlyKeyWithoutActivationTime() {
+        // Given: an encrypting key and a legacy decrypt-only key, both without active-from.
+        KeyringProperties.KeySet ring = ring(Map.of(1, GENERATOR.secretKey(1),
+                2, key("aes-cbc", null, "password", "0011223344556677", null, null)));
+
+        // When: the ring is validated.
+        List<ValidationIssue> errors = validator.validate("customer", ring, null, NOW, Duration.ofDays(7)).errors();
+
+        // Then: the shared default activation time is no conflict, because the legacy key never encrypts.
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
     void letsTheAlgorithmDecideTheSecretLength() {
         // Given: a custom algorithm that accepts 64-byte secrets, which AES would reject.
         EncryptionAlgorithm custom = EncryptionAlgorithm.of("custom", false, material -> switch (material) {

@@ -60,6 +60,10 @@ final class RingLifecycleRules {
                 errors.add(new ValidationIssue(keyPath(key.id()).decryptUntil(),
                         "must be after active-from"));
             }
+            // Only encrypting keys compete for the active slot; decrypt-only keys never become active.
+            if (key.decryptOnly()) {
+                continue;
+            }
             if (nonNull(previous) && key.activeFrom().equals(previous.activeFrom())) {
                 errors.add(new ValidationIssue(keyPath(key.id()).activeFrom(),
                         "duplicates " + keyPath(previous.id()).activeFrom()));
