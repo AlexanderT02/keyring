@@ -13,22 +13,18 @@ import static java.util.Objects.requireNonNullElse;
 public record KeyringProperties(Duration reloadInterval, Duration warnBefore,
                                 CiphertextEncoding ciphertextEncoding, Map<String, Ring> rings) {
 
-    public KeyringProperties(@Nullable Duration reloadInterval, @Nullable Duration warnBefore,
-                             @Nullable CiphertextEncoding ciphertextEncoding, @Nullable Map<String, Ring> rings) {
-        this.reloadInterval = requireNonNullElse(reloadInterval, Duration.ofMinutes(5));
-        this.warnBefore = requireNonNullElse(warnBefore, Duration.ofDays(7));
-        this.ciphertextEncoding = requireNonNullElse(ciphertextEncoding, CiphertextEncoding.BASE64);
-        this.rings = Map.copyOf(requireNonNullElse(rings, Map.of()));
+    public KeyringProperties {
+        reloadInterval = requireNonNullElse(reloadInterval, Duration.ofMinutes(5));
+        warnBefore = requireNonNullElse(warnBefore, Duration.ofDays(7));
+        ciphertextEncoding = requireNonNullElse(ciphertextEncoding, CiphertextEncoding.BASE64);
+        rings = Map.copyOf(requireNonNullElse(rings, Map.of()));
     }
 
     public record Ring(boolean primary, @Nullable Duration maxCiphertextLifetime,
                        Map<Integer, Key> keys) {
 
-        public Ring(boolean primary, @Nullable Duration maxCiphertextLifetime,
-                    @Nullable Map<Integer, Key> keys) {
-            this.primary = primary;
-            this.maxCiphertextLifetime = maxCiphertextLifetime;
-            this.keys = Map.copyOf(requireNonNullElse(keys, Map.of()));
+        public Ring {
+            keys = Map.copyOf(requireNonNullElse(keys, Map.of()));
         }
     }
 
