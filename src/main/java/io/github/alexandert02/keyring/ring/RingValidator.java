@@ -61,23 +61,14 @@ public final class RingValidator {
                 continue;
             }
             String fingerprint = fingerprint(algorithmName, material);
-            BytesEncryptor encryptor;
-            try {
-                encryptor = reusableEncryptor(previous, id, fingerprint)
-                        .orElseGet(() -> algorithm.create(material));
-            }
-            catch (InvalidKeyMaterialException ex) {
-                errors.add(new ValidationIssue(materialPath(keyPath, material), requireNonNullElse(ex.getMessage(),
-                        "cannot be used by " + algorithmName)));
-                continue;
-            }
-            catch (RuntimeException ex) {
-                errors.add(new ValidationIssue(keyPath.algorithm(), "cannot use the configured key material"));
+            Optional<BytesEncryptor> encryptor = reusableEncryptor(previous, id, fingerprint)
+                    .or(() -> createEncryptor(algorithm, material, keyPath, errors));
+            if (encryptor.isEmpty()) {
                 continue;
             }
             entries.put(id, new RingSnapshot.Entry(id, algorithmName, algorithm.decryptOnly(),
                     requireNonNullElse(key.ciphertextEncoding(), CiphertextEncoding.BASE64),
-                    encryptor, start, key.decryptUntil(), fingerprint));
+                    encryptor.orElseThrow(), start, key.decryptUntil(), fingerprint));
         }
 
         RingSnapshot snapshot = new RingSnapshot(name, ring.maxCiphertextLifetime(), entries.values());
@@ -119,6 +110,21 @@ public final class RingValidator {
         }
         errors.add(new ValidationIssue(materialPath, "must have either secret or password and salt"));
         return null;
+    }
+
+    private static Optional<BytesEncryptor> createEncryptor(EncryptionAlgorithm algorithm, KeyMaterial material,
+                                                            PropertyPath.KeyPath path, List<ValidationIssue> errors) {
+        try {
+            return Optional.of(algorithm.create(material));
+        }
+        catch (InvalidKeyMaterialException ex) {
+            errors.add(new ValidationIssue(materialPath(path, material), ex.getMessage()));
+        }
+        catch (RuntimeException ex) {
+            // Other exception messages may contain key material.
+            errors.add(new ValidationIssue(path.algorithm(), "cannot use the configured key material"));
+        }
+        return Optional.empty();
     }
 
     /** Reuses an unchanged key's encryptor, so expensive key derivation does not run on every reload. */
