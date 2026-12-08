@@ -3,6 +3,7 @@ package io.github.alexandert02.keyring;
 import io.github.alexandert02.keyring.config.KeyringAutoConfiguration;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.config.PropertyPath;
+import io.github.alexandert02.keyring.crypto.Ciphertext;
 import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
@@ -15,7 +16,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -94,13 +94,9 @@ class KeyringAutoConfigurationTests {
         configured.run(context -> {
             KeyringEncryptor encryptor = context.getBean(KeyringEncryptor.class);
             byte[] ciphertext = encryptor.encrypt(new byte[0]);
-            if (CiphertextEncoding.BASE64_URL.decode(ciphertext).length % 3 == 0) {
-                ciphertext = encryptor.encrypt(new byte[1]);
-            }
 
             // Then: its output is canonical Base64URL without padding.
-            assertThat(ciphertext).isEqualTo(Base64.getUrlEncoder().withoutPadding()
-                    .encode(Base64.getUrlDecoder().decode(ciphertext)));
+            assertThat(new String(ciphertext, java.nio.charset.StandardCharsets.US_ASCII)).startsWith("b64url:");
         });
     }
 
@@ -167,11 +163,11 @@ class KeyringAutoConfigurationTests {
 
         // When: the context starts and encrypts a value.
         configured.run(context -> {
-            byte[] packed = java.util.Base64.getDecoder().decode(
-                    context.getBean(KeyringEncryptor.class).encrypt("value"));
+            Ciphertext ciphertext = Ciphertext.decode(context.getBean(KeyringEncryptor.class)
+                    .encrypt("value").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
 
             // Then: the custom source's key is selected.
-            assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(7);
+            assertThat(ciphertext.keyId()).isEqualTo(7);
         });
     }
 

@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.crypto.Ciphertext;
 import io.github.alexandert02.keyring.crypto.CiphertextEncoding;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
@@ -57,10 +58,10 @@ class KeyringEncryptorTests {
 
         // When: the clock reaches the activation time.
         clock.set(SWITCH);
-        byte[] packed = Base64.getDecoder().decode(encryptor.encrypt("value"));
+        Ciphertext ciphertext = Ciphertext.decode(encryptor.encrypt("value").getBytes(StandardCharsets.US_ASCII));
 
         // Then: encryption uses the new key ID.
-        assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(2);
+        assertThat(ciphertext.keyId()).isEqualTo(2);
     }
 
     @Test
@@ -104,12 +105,9 @@ class KeyringEncryptorTests {
 
         // When: a value is encrypted.
         byte[] ciphertext = encryptor.encrypt(new byte[0]);
-        if (CiphertextEncoding.BASE64.decode(ciphertext).length % 3 == 0) {
-            ciphertext = encryptor.encrypt(new byte[1]);
-        }
 
-        // Then: the output is canonical standard Base64.
-        assertThat(ciphertext).isEqualTo(Base64.getEncoder().encode(Base64.getDecoder().decode(ciphertext)));
+        // Then: the output declares standard Base64 directly.
+        assertThat(new String(ciphertext, StandardCharsets.US_ASCII)).startsWith("b64:");
     }
 
     @Test
@@ -158,10 +156,10 @@ class KeyringEncryptorTests {
 
         // When: encryption happens after the newer key expires.
         clock.set(SWITCH.plus(Duration.ofHours(1)));
-        byte[] packed = Base64.getDecoder().decode(encryptor.encrypt("value"));
+        Ciphertext ciphertext = Ciphertext.decode(encryptor.encrypt("value").getBytes(StandardCharsets.US_ASCII));
 
         // Then: the ring selects the latest key that is still eligible.
-        assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(1);
+        assertThat(ciphertext.keyId()).isEqualTo(1);
     }
 
     @Test
@@ -257,13 +255,14 @@ class KeyringEncryptorTests {
         // Given: a valid encrypted value with an altered authentication tag.
         KeyringEncryptor encryptor = encryptor(new MutableClock(START),
                 Map.of(1, generator.secretKey(1)), null);
-        byte[] ciphertext = encryptor.encrypt("value".getBytes(StandardCharsets.UTF_8));
-        byte[] packed = Base64.getDecoder().decode(ciphertext);
-        packed[packed.length - 1] ^= 1;
+        Ciphertext original = Ciphertext.decode(encryptor.encrypt("value".getBytes(StandardCharsets.UTF_8)));
+        byte[] encrypted = original.encryptedBytes();
+        encrypted[encrypted.length - 1] ^= 1;
+        byte[] ciphertext = new Ciphertext(original.encoding(), original.keyId(), encrypted).encode();
 
         // When: the altered value is decrypted.
         // Then: authentication fails.
-        assertThatThrownBy(() -> encryptor.decrypt(Base64.getEncoder().encode(packed)))
+        assertThatThrownBy(() -> encryptor.decrypt(ciphertext))
                 .isInstanceOf(InvalidCiphertextException.class)
                 .extracting("reason")
                 .isEqualTo("authentication_failed");

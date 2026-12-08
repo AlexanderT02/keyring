@@ -8,15 +8,11 @@ import io.github.alexandert02.keyring.ring.RingSnapshot.Entry;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 
 public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
-
-    private static final int FORMAT_VERSION = 1;
 
     private final String ring;
     private final Clock clock;
@@ -50,56 +46,32 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
                 .orElseThrow(() -> new KeyringConfigurationException(
                         PropertyPath.keyring().rings().ring(ring) + " has no active key"));
         byte[] encrypted = active.encryptor().encrypt(plaintext);
-        byte[] packed = new byte[encrypted.length + 2];
-        packed[0] = FORMAT_VERSION;
-        packed[1] = (byte) active.id();
-        System.arraycopy(encrypted, 0, packed, 2, encrypted.length);
         metrics.recordEncrypt(ring, active.id(), active.algorithm());
-        return active.ciphertextEncoding().encode(packed);
+        return new Ciphertext(active.ciphertextEncoding(), active.id(), encrypted).encode();
     }
 
     @Override
     public byte[] decrypt(byte[] ciphertext) {
-        List<byte[]> candidates = decodeCandidates(ciphertext);
-        if (candidates.isEmpty()) {
-            throw rejected("malformed");
+        Ciphertext message;
+        try {
+            message = Ciphertext.decode(ciphertext);
         }
-        List<byte[]> supported = candidates.stream()
-                .filter(KeyringEncryptor::hasSupportedVersion)
-                .toList();
-        if (supported.isEmpty()) {
-            throw rejected(candidates.stream().allMatch(candidate -> candidate.length == 0)
-                    ? "malformed" : "unknown_version");
+        catch (Ciphertext.CiphertextFormatException ex) {
+            throw rejected(ex.reason());
         }
-        if (supported.stream().anyMatch(packed -> packed.length < 3)) {
-            throw rejected("malformed");
+        int keyId = message.keyId();
+        Entry key = snapshot.get().findKey(keyId).orElseThrow(() -> rejected("unknown_key"));
+        if (!key.canDecryptAt(clock.instant())) {
+            throw rejected("expired_key");
         }
-
-        boolean unknownKey = false;
-        boolean expiredKey = false;
-        boolean authenticationFailed = false;
-        RingSnapshot current = snapshot.get();
-        for (byte[] packed : supported) {
-            int keyId = Byte.toUnsignedInt(packed[1]);
-            Entry key = current.findKey(keyId).orElse(null);
-            if (key == null) {
-                unknownKey = true;
-                continue;
-            }
-            if (!key.canDecryptAt(clock.instant())) {
-                expiredKey = true;
-                continue;
-            }
-            try {
-                byte[] plaintext = key.encryptor().decrypt(java.util.Arrays.copyOfRange(packed, 2, packed.length));
-                metrics.recordDecrypt(ring, keyId, key.algorithm());
-                return plaintext;
-            }
-            catch (RuntimeException ex) {
-                authenticationFailed = true;
-            }
+        try {
+            byte[] plaintext = key.encryptor().decrypt(message.encryptedBytes());
+            metrics.recordDecrypt(ring, keyId, key.algorithm());
+            return plaintext;
         }
-        throw rejected(rejectionReason(authenticationFailed, expiredKey, unknownKey));
+        catch (RuntimeException ex) {
+            throw rejected("authentication_failed");
+        }
     }
 
     @Override
@@ -117,29 +89,4 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
         return new InvalidCiphertextException(reason);
     }
 
-    private static List<byte[]> decodeCandidates(byte[] ciphertext) {
-        List<byte[]> candidates = new ArrayList<>();
-        for (CiphertextEncoding encoding : CiphertextEncoding.values()) {
-            try {
-                byte[] decoded = encoding.decode(ciphertext);
-                if (candidates.stream().noneMatch(candidate -> java.util.Arrays.equals(candidate, decoded))) {
-                    candidates.add(decoded);
-                }
-            }
-            catch (IllegalArgumentException ignored) {
-                // The other supported encoding may still decode the value.
-            }
-        }
-        return candidates;
-    }
-
-    private static boolean hasSupportedVersion(byte[] packed) {
-        return packed.length > 0 && Byte.toUnsignedInt(packed[0]) == FORMAT_VERSION;
-    }
-
-    private static String rejectionReason(boolean authenticationFailed, boolean expiredKey, boolean unknownKey) {
-        if (authenticationFailed) return "authentication_failed";
-        if (expiredKey) return "expired_key";
-        return unknownKey ? "unknown_key" : "malformed";
-    }
 }

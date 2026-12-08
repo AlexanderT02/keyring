@@ -33,6 +33,7 @@ keyring:
           decrypt-until: 2026-12-11T00:00:00Z
         2:
           algorithm: aes-gcm
+          ciphertext-encoding: base64-url # optional; default: base64
           material:
             secret: ${CUSTOMER_KEY_2}
           active-from: 2026-12-10T00:00:00Z
@@ -63,7 +64,7 @@ public TokenService(@Qualifier("customerEncryptor") KeyringEncryptor customerEnc
 }
 ```
 
-The encryptor supports both `String` and `byte[]` values. Ciphertext contains a format version, key ID, and encrypted bytes. Each key emits the configured representation (standard Base64 with padding by default, or Base64URL without padding). Decryption recognizes either representation, reads the key ID, and uses that key. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
+The encryptor supports both `String` and `byte[]` values. New ciphertext uses an explicit `b64:` or `b64url:` prefix, followed by a versioned header, key ID, and encrypted bytes. Each key emits its configured representation (standard Base64 by default, or Base64URL without padding). Decryption reads the prefix and selects the corresponding decoder directly. It also accepts unprefixed ciphertext from the previous format for compatibility. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
 
 ## Rotate keys
 

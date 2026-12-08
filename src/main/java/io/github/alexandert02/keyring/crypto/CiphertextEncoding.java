@@ -3,8 +3,18 @@ package io.github.alexandert02.keyring.crypto;
 import java.util.Base64;
 
 public enum CiphertextEncoding {
-    BASE64,
-    BASE64_URL;
+    BASE64("b64:"),
+    BASE64_URL("b64url:");
+
+    private final String prefix;
+
+    CiphertextEncoding(String prefix) {
+        this.prefix = prefix;
+    }
+
+    public String prefix() {
+        return prefix;
+    }
 
     public byte[] encode(byte[] bytes) {
         return switch (this) {

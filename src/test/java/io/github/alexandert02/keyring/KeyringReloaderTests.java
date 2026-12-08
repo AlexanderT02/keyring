@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.crypto.Ciphertext;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
@@ -14,7 +15,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -44,10 +44,10 @@ class KeyringReloaderTests {
         // When: the new source is loaded and the switch time arrives.
         reloader.reload();
         clock.set(SWITCH);
-        byte[] packed = Base64.getDecoder().decode(encryptor.encrypt("value"));
+        Ciphertext ciphertext = Ciphertext.decode(encryptor.encrypt("value").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
 
         // Then: the existing bean uses the successor key.
-        assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(2);
+        assertThat(ciphertext.keyId()).isEqualTo(2);
     }
 
     @Test
