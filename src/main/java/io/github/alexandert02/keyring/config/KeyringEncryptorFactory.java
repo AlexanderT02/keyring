@@ -1,0 +1,48 @@
+package io.github.alexandert02.keyring.config;
+
+import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
+import io.github.alexandert02.keyring.metrics.KeyringMetrics;
+import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
+import io.github.alexandert02.keyring.ring.RingState;
+import io.github.alexandert02.keyring.ring.RingValidator;
+import io.github.alexandert02.keyring.source.KeyringSource;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+
+final class KeyringEncryptorFactory {
+
+    private static final Log LOG = LogFactory.getLog(KeyringEncryptorFactory.class);
+
+    private final Map<String, RingState> initialStates;
+    private final Clock clock;
+    private final KeyringMetrics metrics;
+
+    KeyringEncryptorFactory(KeyringProperties properties, KeyringSource source, RingValidator validator,
+                            Clock clock, KeyringMetrics metrics) {
+        this.clock = clock;
+        this.metrics = metrics;
+
+        Map<String, KeyringProperties.Ring> definitions = source.load();
+        if (!definitions.keySet().equals(properties.rings().keySet())) {
+            throw new KeyringConfigurationException("keyring.rings names must match the configured rings");
+        }
+
+        Instant now = clock.instant();
+        Map<String, RingState> states = new LinkedHashMap<>();
+        definitions.forEach((name, ring) -> {
+            RingValidator.Result result = validator.validate(name, ring, null, now, properties.warnBefore());
+            states.put(name, result.requireValid());
+            result.warnings().forEach(LOG::warn);
+        });
+        initialStates = Map.copyOf(states);
+    }
+
+    KeyringEncryptor create(String name) {
+        return new KeyringEncryptor(name, initialStates.get(name), clock, metrics);
+    }
+}

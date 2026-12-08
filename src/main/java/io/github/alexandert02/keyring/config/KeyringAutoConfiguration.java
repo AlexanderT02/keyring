@@ -58,6 +58,14 @@ public class KeyringAutoConfiguration {
     }
 
     @Bean
+    KeyringEncryptorFactory keyringEncryptorFactory(KeyringProperties properties, KeyringSource source,
+                                                    RingValidator validator, ObjectProvider<Clock> clock,
+                                                    KeyringMetrics metrics) {
+        return new KeyringEncryptorFactory(properties, source, validator,
+                clock.getIfAvailable(Clock::systemUTC), metrics);
+    }
+
+    @Bean
     KeyringReloader keyringReloader(List<KeyringEncryptor> encryptors, KeyringSource source,
                                    RingValidator validator, KeyringMetrics metrics,
                                    ObjectProvider<Clock> clock, KeyringProperties properties) {

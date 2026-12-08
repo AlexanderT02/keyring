@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -146,6 +147,49 @@ class KeyringAutoConfigurationTests {
 
             // Then: the custom source's key is selected.
             assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(7);
+        });
+    }
+
+    @Test
+    void loadsCustomSourceOnceForAllRings() {
+        // Given: two configured rings backed by one custom source.
+        String secret = generator.secretKey(1, Instant.EPOCH, null).secret();
+        AtomicInteger loads = new AtomicInteger();
+        KeyringProperties.Ring ring = new KeyringProperties.Ring(false, null,
+                Map.of(1, generator.secretKey(1, Instant.EPOCH, null)));
+        KeyringSource source = () -> {
+            loads.incrementAndGet();
+            return Map.of("customer", ring, "payment", ring);
+        };
+        ApplicationContextRunner configured = contextRunner
+                .withBean(KeyringSource.class, () -> source)
+                .withPropertyValues("keyring.rings.customer.keys.1.secret=" + secret,
+                        "keyring.rings.payment.keys.1.secret=" + secret);
+
+        // When: the context creates both encryptors.
+        configured.run(context -> {
+            context.getBeansOfType(KeyringEncryptor.class);
+
+            // Then: both encryptors share the same initial source snapshot.
+            assertThat(loads.get()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void rejectsSourceWithDifferentRingNames() {
+        // Given: the source omits a configured ring.
+        String secret = generator.secretKey(1, Instant.EPOCH, null).secret();
+        KeyringSource source = Map::of;
+        ApplicationContextRunner configured = contextRunner
+                .withBean(KeyringSource.class, () -> source)
+                .withPropertyValues("keyring.rings.customer.keys.1.secret=" + secret);
+
+        // When: the context starts.
+        configured.run(context -> {
+            Throwable actual = context.getStartupFailure();
+
+            // Then: startup fails before an incomplete set of encryptors is exposed.
+            assertThat(actual).hasStackTraceContaining("keyring.rings names must match the configured rings");
         });
     }
 
