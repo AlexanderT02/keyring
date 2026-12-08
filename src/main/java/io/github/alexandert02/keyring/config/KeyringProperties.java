@@ -6,25 +6,23 @@ import java.time.Instant;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-
-import static java.util.Objects.requireNonNullElse;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties("keyring")
-public record KeyringProperties(Duration reloadInterval, Duration warnBefore,
-                                CiphertextEncoding ciphertextEncoding, Map<String, Ring> rings) {
+public record KeyringProperties(@DefaultValue("PT5M") Duration reloadInterval,
+                                @DefaultValue("P7D") Duration warnBefore,
+                                @DefaultValue("BASE64") CiphertextEncoding ciphertextEncoding,
+                                @DefaultValue Map<String, Ring> rings) {
 
     public KeyringProperties {
-        reloadInterval = requireNonNullElse(reloadInterval, Duration.ofMinutes(5));
-        warnBefore = requireNonNullElse(warnBefore, Duration.ofDays(7));
-        ciphertextEncoding = requireNonNullElse(ciphertextEncoding, CiphertextEncoding.BASE64);
-        rings = Map.copyOf(requireNonNullElse(rings, Map.of()));
+        rings = Map.copyOf(rings);
     }
 
     public record Ring(boolean primary, @Nullable Duration maxCiphertextLifetime,
-                       Map<Integer, Key> keys) {
+                       @DefaultValue Map<Integer, Key> keys) {
 
         public Ring {
-            keys = Map.copyOf(requireNonNullElse(keys, Map.of()));
+            keys = Map.copyOf(keys);
         }
     }
 

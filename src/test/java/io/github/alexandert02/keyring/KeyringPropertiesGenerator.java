@@ -66,7 +66,8 @@ final class KeyringPropertiesGenerator {
         KeyringProperties build() {
             Map<String, KeyringProperties.Ring> builtRings = new LinkedHashMap<>();
             rings.forEach((name, ring) -> builtRings.put(name, ring.build()));
-            return new KeyringProperties(null, null, encoding, builtRings);
+            KeyringProperties defaults = defaultValues();
+            return new KeyringProperties(defaults.reloadInterval(), defaults.warnBefore(), encoding, builtRings);
         }
 
         String[] propertyValues() {
