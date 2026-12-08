@@ -1,6 +1,6 @@
 # Keyring Spring Boot Starter
 
-[![Build](https://github.com/AlexanderT02/keyring/actions/workflows/build.yml/badge.svg)](https://github.com/AlexanderT02/keyring/actions/workflows/build.yml)
+[![Build](https://github.com/AlexanderT02/keyring-spring-boot-starter/actions/workflows/build.yml/badge.svg)](https://github.com/AlexanderT02/keyring-spring-boot-starter/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.alexandert02/keyring-spring-boot-starter)](https://central.sonatype.com/artifact/io.github.alexandert02/keyring-spring-boot-starter)
 
 Encrypt values that several Spring Boot services share, and rotate the keys without downtime.
