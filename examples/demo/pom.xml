@@ -10,10 +10,10 @@
     </parent>
     <groupId>io.github.alexandert02</groupId>
     <artifactId>keyring-demo</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.2.0-SNAPSHOT</version>
     <properties>
         <java.version>25</java.version>
-        <keyring.version>0.1.0-SNAPSHOT</keyring.version>
+        <keyring.version>0.2.0-SNAPSHOT</keyring.version>
     </properties>
     <dependencies>
         <dependency>
