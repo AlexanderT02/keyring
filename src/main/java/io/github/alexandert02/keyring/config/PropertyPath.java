@@ -62,9 +62,6 @@ public abstract sealed class PropertyPath {
             return new ValuePath(this, "reload-interval");
         }
 
-        public ValuePath warnBefore() {
-            return new ValuePath(this, "warn-before");
-        }
     }
 
     public static final class RingsPath extends PropertyPath {
