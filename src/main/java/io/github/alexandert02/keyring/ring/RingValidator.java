@@ -35,7 +35,7 @@ import static java.util.Objects.requireNonNullElse;
  *     <li><b>Keys:</b> each key definition is checked on its own. Its algorithm must exist, its material must be
  *     well-formed, and the algorithm must accept the material. Valid keys become snapshot entries.</li>
  *     <li><b>Ring:</b> the entries are checked together, for example for an active key, overlapping lifetimes, and
- *     unchanged keys compared with the {@code previous} snapshot (see {@link RingSnapshot}).</li>
+ *     unchanged keys compared with the {@code previous} snapshot (see {@link RingLifecycleRules}).</li>
  * </ol>
  * All problems are collected instead of stopping at the first one, so a single run reports everything to fix.
  */
@@ -61,7 +61,7 @@ public final class RingValidator {
 
         // Phase 2: validate the keys together as a ring.
         RingSnapshot snapshot = new RingSnapshot(name, ring.maxCiphertextLifetime(), entries);
-        RingSnapshot.LifecycleResult lifecycle = snapshot.validate(previous, now, warnBefore);
+        RingLifecycleRules.Result lifecycle = RingLifecycleRules.check(snapshot, previous, now, warnBefore);
         errors.addAll(lifecycle.errors());
 
         return new Result(errors, lifecycle.warnings(), errors.isEmpty() ? Optional.of(snapshot) : Optional.empty());
