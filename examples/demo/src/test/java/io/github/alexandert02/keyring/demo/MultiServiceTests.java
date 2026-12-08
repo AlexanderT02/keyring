@@ -2,11 +2,9 @@ package io.github.alexandert02.keyring.demo;
 
 import io.github.alexandert02.keyring.KeyringEncryptor;
 import io.github.alexandert02.keyring.crypto.InvalidCiphertextException;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,8 +12,8 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
  * Starts several independent applications, as separately deployed services would run, and exchanges ciphertexts
- * between them. Each service reads the shared test keys from {@code application.yml}; command-line arguments model
- * per-service configuration such as a rotation that has not reached every service yet.
+ * between them. Command-line arguments model per-service configuration such as a rotation that has not reached every
+ * service yet.
  */
 class MultiServiceTests {
 
@@ -27,11 +25,11 @@ class MultiServiceTests {
             "--keyring.rings.customer.keys.2.active-from=2020-01-01T00:00:00Z"
     };
 
-    private final List<ConfigurableApplicationContext> services = new ArrayList<>();
+    private final RunningServices services = new RunningServices();
 
     @AfterEach
     void stopServices() {
-        services.forEach(ConfigurableApplicationContext::close);
+        services.close();
     }
 
     @Test
@@ -92,14 +90,10 @@ class MultiServiceTests {
     }
 
     private ConfigurableApplicationContext start(String... args) {
-        ConfigurableApplicationContext service = new SpringApplicationBuilder(DemoApplication.class)
-                .properties("spring.main.banner-mode=off")
-                .run(args);
-        services.add(service);
-        return service;
+        return services.start(args);
     }
 
     private static KeyringEncryptor customerEncryptor(ConfigurableApplicationContext service) {
-        return service.getBean("customerEncryptor", KeyringEncryptor.class);
+        return RunningServices.customerEncryptor(service);
     }
 }
