@@ -143,4 +143,6 @@ git commit -am "Release 0.1.0" && git tag v0.1.0 && git push origin main v0.1.0
 git commit -am "Prepare next development version" && git push
 ```
 
+Before a release, run the workflow manually (*Actions → Release → Run workflow*, or `gh workflow run release.yml -f version=0.1.0`). This dry run executes the unit and integration tests, signs the artifacts, and uploads them to the Central Portal, where they are validated but not published. Drop the validated deployment afterwards under *Publishing → Deployments*.
+
 The workflow needs the repository secrets `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (a Central Portal user token), `GPG_PRIVATE_KEY` (an ASCII-armored private key), and `GPG_PASSPHRASE`. Published versions cannot be changed or deleted.
