@@ -38,6 +38,9 @@
     </issueManagement>
     <properties>
         <java.version>25</java.version>
+        <!-- A dry run uploads and validates a release without publishing it. -->
+        <central.autoPublish>true</central.autoPublish>
+        <central.waitUntil>published</central.waitUntil>
     </properties>
     <dependencies>
         <dependency>
@@ -174,8 +177,8 @@
                         <extensions>true</extensions>
                         <configuration>
                             <publishingServerId>central</publishingServerId>
-                            <autoPublish>true</autoPublish>
-                            <waitUntil>published</waitUntil>
+                            <autoPublish>${central.autoPublish}</autoPublish>
+                            <waitUntil>${central.waitUntil}</waitUntil>
                         </configuration>
                     </plugin>
                 </plugins>

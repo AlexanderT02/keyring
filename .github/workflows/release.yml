@@ -1,9 +1,16 @@
 name: Release
 
 # Publishes to Maven Central when a version tag such as v0.1.0 is pushed.
+# Started manually, it performs a dry run: the release is uploaded and validated but not published.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version to validate (not published)
+        required: true
+        default: 0.1.0
 
 permissions:
   contents: read
@@ -25,15 +32,36 @@ jobs:
           server-password: CENTRAL_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - name: Set the dry-run version
+        if: github.event_name == 'workflow_dispatch'
+        run: ./mvnw --batch-mode --quiet versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
+        env:
+          VERSION: ${{ inputs.version }}
       - name: Check that the tag matches the project version
+        if: github.event_name == 'push'
         run: |
           version=$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "Tag $GITHUB_REF_NAME does not match project version $version" >&2
             exit 1
           fi
+      - name: Run unit and integration tests
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress install
+          version=$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)
+          ./mvnw --batch-mode --no-transfer-progress -f examples/demo/pom.xml verify -Dkeyring.version="$version"
       - name: Publish to Maven Central
+        if: github.event_name == 'push'
         run: ./mvnw --batch-mode --no-transfer-progress -P release deploy
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      - name: Upload and validate without publishing
+        if: github.event_name == 'workflow_dispatch'
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress -P release deploy
+          -Dcentral.autoPublish=false -Dcentral.waitUntil=validated
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
