@@ -212,7 +212,7 @@ class KeyringEncryptorTests {
     }
 
     @Test
-    void decryptsLegacyCbcAlongsideActiveGcm() {
+    void decryptsCbcAlongsideActiveGcm() {
         // Given: a decrypt-only CBC key and an active GCM key in the same ring.
         MutableClock clock = new MutableClock(START);
         String salt = "00112233445566778899aabbccddeeff";
@@ -223,20 +223,17 @@ class KeyringEncryptorTests {
                 1, generator.secretKey(1), 2, legacy), null);
         byte[] encrypted = EncryptionAlgorithm.aesCbc().create(new KeyMaterial.Password("password", salt))
                 .encrypt("legacy".getBytes(StandardCharsets.UTF_8));
-        byte[] packed = new byte[encrypted.length + 2];
-        packed[0] = 1;
-        packed[1] = 2;
-        System.arraycopy(encrypted, 0, packed, 2, encrypted.length);
+        byte[] ciphertext = new Ciphertext(CiphertextEncoding.BASE64_URL, 2, encrypted).encode();
 
         // When: the CBC ciphertext is decrypted before its active-from.
-        String actual = encryptor.decrypt(Base64.getUrlEncoder().withoutPadding().encodeToString(packed));
+        String actual = encryptor.decrypt(new String(ciphertext, StandardCharsets.US_ASCII));
 
         // Then: the legacy value is recovered.
         assertThat(actual).isEqualTo("legacy");
     }
 
     @ParameterizedTest
-    @CsvSource({"'', malformed", "!, malformed", "AgEBAQ, unknown_version", "AQMBAQ, unknown_key"})
+    @CsvSource({"'', malformed", "!, malformed", "b64:AQIBAQ==, unknown_version", "b64:AgMBAQ==, unknown_key"})
     void rejectsMalformedOrUnknownCiphertext(String ciphertext, String expectedReason) {
         // Given: a ring with one active key.
         KeyringEncryptor encryptor = encryptor(new MutableClock(START),

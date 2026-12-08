@@ -1,16 +1,13 @@
 package io.github.alexandert02.keyring.crypto;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 
 public record Ciphertext(CiphertextEncoding encoding, int keyId, byte[] encryptedBytes) {
 
     private static final int CURRENT_VERSION = 2;
-    private static final int LEGACY_VERSION = 1;
 
     public Ciphertext {
         encoding = requireNonNull(encoding);
@@ -41,42 +38,21 @@ public record Ciphertext(CiphertextEncoding encoding, int keyId, byte[] encrypte
         String text = new String(value, StandardCharsets.US_ASCII);
         for (CiphertextEncoding encoding : CiphertextEncoding.values()) {
             if (text.startsWith(encoding.prefix())) {
-                return decodePacked(encoding, encoding.decode(text.substring(encoding.prefix().length())
-                        .getBytes(StandardCharsets.US_ASCII)), CURRENT_VERSION);
-            }
-        }
-        return decodeLegacy(value);
-    }
-
-    private static Ciphertext decodeLegacy(byte[] value) {
-        List<LegacyCandidate> candidates = new ArrayList<>();
-        for (CiphertextEncoding encoding : CiphertextEncoding.values()) {
-            try {
-                byte[] packed = encoding.decode(value);
-                if (candidates.stream().noneMatch(candidate -> Arrays.equals(candidate.packed(), packed))) {
-                    candidates.add(new LegacyCandidate(encoding, packed));
+                try {
+                    byte[] packed = encoding.decode(text.substring(encoding.prefix().length())
+                            .getBytes(StandardCharsets.US_ASCII));
+                    return decodePacked(encoding, packed);
+                }
+                catch (IllegalArgumentException ex) {
+                    throw new CiphertextFormatException("malformed");
                 }
             }
-            catch (IllegalArgumentException ignored) {
-                // Legacy ciphertext does not identify its encoding.
-            }
-        }
-        for (LegacyCandidate candidate : candidates) {
-            byte[] packed = candidate.packed();
-            if (hasVersion(packed, LEGACY_VERSION) && packed.length >= 3) {
-                return new Ciphertext(candidate.encoding(), Byte.toUnsignedInt(packed[1]),
-                        Arrays.copyOfRange(packed, 2, packed.length));
-            }
-        }
-        if (candidates.stream().map(LegacyCandidate::packed).anyMatch(packed -> packed.length > 0
-                && Byte.toUnsignedInt(packed[0]) != LEGACY_VERSION)) {
-            throw new CiphertextFormatException("unknown_version");
         }
         throw new CiphertextFormatException("malformed");
     }
 
-    private static Ciphertext decodePacked(CiphertextEncoding encoding, byte[] packed, int version) {
-        if (packed.length == 0 || !hasVersion(packed, version)) {
+    private static Ciphertext decodePacked(CiphertextEncoding encoding, byte[] packed) {
+        if (packed.length == 0 || !hasVersion(packed, CURRENT_VERSION)) {
             throw new CiphertextFormatException("unknown_version");
         }
         if (packed.length < 3) {
@@ -87,9 +63,6 @@ public record Ciphertext(CiphertextEncoding encoding, int keyId, byte[] encrypte
 
     private static boolean hasVersion(byte[] packed, int version) {
         return packed.length > 0 && Byte.toUnsignedInt(packed[0]) == version;
-    }
-
-    private record LegacyCandidate(CiphertextEncoding encoding, byte[] packed) {
     }
 
     public static final class CiphertextFormatException extends RuntimeException {
