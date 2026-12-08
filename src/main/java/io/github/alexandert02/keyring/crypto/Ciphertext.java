@@ -11,7 +11,7 @@ public record Ciphertext(CiphertextEncoding encoding, int keyId, byte[] encrypte
     private static final int CURRENT_VERSION = 2;
 
     public Ciphertext {
-        encoding = requireNonNull(encoding);
+        requireNonNull(encoding);
         if (keyId < 0 || keyId > 255) {
             throw new IllegalArgumentException("Key ID must be between 0 and 255");
         }
@@ -37,27 +37,13 @@ public record Ciphertext(CiphertextEncoding encoding, int keyId, byte[] encrypte
 
     public static Ciphertext decode(byte[] value) {
         String text = new String(value, StandardCharsets.US_ASCII);
-        for (CiphertextEncoding encoding : EnumSet.allOf(CiphertextEncoding.class)) {
-            if (text.startsWith(encoding.prefix())) {
-                String token = text.substring(encoding.prefix().length());
-                return decodeToken(encoding, token);
-            }
-        }
-        throw new CiphertextFormatException("malformed");
-    }
+        CiphertextEncoding encoding = EnumSet.allOf(CiphertextEncoding.class).stream()
+                .filter(candidate -> text.startsWith(candidate.prefix()))
+                .findFirst()
+                .orElseThrow(() -> new CiphertextFormatException("malformed"));
+        byte[] packed = unpack(encoding, text.substring(encoding.prefix().length()));
 
-    private static Ciphertext decodeToken(CiphertextEncoding encoding, String token) {
-        try {
-            byte[] packed = encoding.decode(token.getBytes(StandardCharsets.US_ASCII));
-            return decodePacked(encoding, packed);
-        }
-        catch (IllegalArgumentException ex) {
-            throw new CiphertextFormatException("malformed");
-        }
-    }
-
-    private static Ciphertext decodePacked(CiphertextEncoding encoding, byte[] packed) {
-        if (packed.length == 0 || !hasVersion(packed, CURRENT_VERSION)) {
+        if (packed.length == 0 || Byte.toUnsignedInt(packed[0]) != CURRENT_VERSION) {
             throw new CiphertextFormatException("unknown_version");
         }
         if (packed.length < 3) {
@@ -66,8 +52,13 @@ public record Ciphertext(CiphertextEncoding encoding, int keyId, byte[] encrypte
         return new Ciphertext(encoding, Byte.toUnsignedInt(packed[1]), Arrays.copyOfRange(packed, 2, packed.length));
     }
 
-    private static boolean hasVersion(byte[] packed, int version) {
-        return packed.length > 0 && Byte.toUnsignedInt(packed[0]) == version;
+    private static byte[] unpack(CiphertextEncoding encoding, String token) {
+        try {
+            return encoding.decode(token.getBytes(StandardCharsets.US_ASCII));
+        }
+        catch (IllegalArgumentException ex) {
+            throw new CiphertextFormatException("malformed");
+        }
     }
 
     public static final class CiphertextFormatException extends RuntimeException {
