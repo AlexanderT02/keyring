@@ -45,7 +45,7 @@ keyring:
 
 An omitted `active-from` means the Unix epoch. An omitted `algorithm` means `aes-gcm`. A ring with a single key needs no timestamps. A key ID is an integer from 0 to 255. Each key needs either a Base64 AES key containing 16, 24, or 32 bytes, or a password and a hex salt of at least eight bytes.
 
-`reload-interval` defaults to five minutes; set it to `0` to disable periodic reloads. `warn-before` defaults to seven days. `ciphertext-encoding` defaults to standard Base64 and also accepts `base64-url` (URL-safe Base64 without padding). Decryption accepts either encoding.
+`reload-interval` defaults to five minutes; set it to `0` to disable periodic reloads. `warn-before` defaults to seven days. `ciphertext-encoding` defaults to standard Base64; set it to `base64-url` to use URL-safe Base64 without padding. The selected encoding is used consistently for both encryption and decryption, so communicating services must use the same setting.
 
 ## Algorithms and validation
 
@@ -61,7 +61,7 @@ public TokenService(@Qualifier("customerEncryptor") KeyringEncryptor customerEnc
 }
 ```
 
-The encryptor supports both `String` and `byte[]` values. Ciphertext is standard Base64 with padding by default and contains a format version, key ID, and encrypted bytes. Set `keyring.ciphertext-encoding: base64-url` to emit Base64URL without padding. Decryption accepts both encodings, including ciphertext produced by earlier versions. When rolling out this change across services, keep `base64-url` configured until every service can read standard Base64. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
+The encryptor supports both `String` and `byte[]` values. Ciphertext is standard Base64 with padding by default and contains a format version, key ID, and encrypted bytes. Set `keyring.ciphertext-encoding: base64-url` to use Base64URL without padding. Decryption uses the configured encoding instead of guessing, so set the same value in every service that exchanges ciphertext. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
 
 ## Rotate keys
 

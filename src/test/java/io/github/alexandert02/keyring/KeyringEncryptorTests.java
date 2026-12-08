@@ -104,7 +104,7 @@ class KeyringEncryptorTests {
 
         // When: a value is encrypted.
         byte[] ciphertext = encryptor.encrypt(new byte[0]);
-        if (CiphertextEncoding.decode(ciphertext).length % 3 == 0) {
+        if (CiphertextEncoding.BASE64.decode(ciphertext).length % 3 == 0) {
             ciphertext = encryptor.encrypt(new byte[1]);
         }
 
@@ -113,15 +113,39 @@ class KeyringEncryptorTests {
     }
 
     @Test
-    void acceptsExistingBase64UrlCiphertext() {
+    void decodesCiphertextWithTheSelectedEncoding() {
         // Given: a Base64URL value containing URL-specific alphabet characters.
         byte[] ciphertext = "-_8".getBytes(StandardCharsets.US_ASCII);
 
         // When: it is decoded for decryption.
-        byte[] actual = CiphertextEncoding.decode(ciphertext);
+        byte[] actual = CiphertextEncoding.BASE64_URL.decode(ciphertext);
 
-        // Then: the previous wire format remains readable.
+        // Then: Base64URL decoding follows the selected enum value.
         assertThat(actual).containsExactly((byte) 0xfb, (byte) 0xff);
+    }
+
+    @Test
+    void roundTripsWithConfiguredBase64UrlEncoding() {
+        // Given: an encryptor configured to use Base64URL for its wire format.
+        KeyringEncryptor encryptor = encryptor(new MutableClock(START),
+                Map.of(1, generator.secretKey(1)), null, CiphertextEncoding.BASE64_URL);
+
+        // When: ciphertext is encrypted and decrypted with that configuration.
+        String actual = encryptor.decrypt(encryptor.encrypt("token value"));
+
+        // Then: the configured codec handles both directions.
+        assertThat(actual).isEqualTo("token value");
+    }
+
+    @Test
+    void rejectsCiphertextUsingAnUnconfiguredEncoding() {
+        // Given: ciphertext represented with the Base64URL alphabet.
+        byte[] ciphertext = "-_8".getBytes(StandardCharsets.US_ASCII);
+
+        // When: standard Base64 is configured.
+        // Then: the wrong wire format is rejected instead of guessed.
+        assertThatThrownBy(() -> CiphertextEncoding.BASE64.decode(ciphertext))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -196,7 +220,7 @@ class KeyringEncryptorTests {
         KeyringProperties.Key legacy = new KeyringProperties.Key("aes-cbc", null, "password", salt,
                 START.plus(Duration.ofDays(1)), null);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(
-                1, generator.secretKey(1), 2, legacy), null);
+                1, generator.secretKey(1), 2, legacy), null, CiphertextEncoding.BASE64_URL);
         byte[] encrypted = EncryptionAlgorithm.aesCbc().create(new KeyMaterial.Password("password", salt))
                 .encrypt("legacy".getBytes(StandardCharsets.UTF_8));
         byte[] packed = new byte[encrypted.length + 2];

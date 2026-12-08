@@ -65,7 +65,7 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
     public byte[] decrypt(byte[] ciphertext) {
         byte[] packed;
         try {
-            packed = CiphertextEncoding.decode(ciphertext);
+            packed = encoding.decode(ciphertext);
         }
         catch (IllegalArgumentException ex) {
             throw rejected("malformed");

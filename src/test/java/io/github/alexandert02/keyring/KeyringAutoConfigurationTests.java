@@ -93,7 +93,7 @@ class KeyringAutoConfigurationTests {
         configured.run(context -> {
             KeyringEncryptor encryptor = context.getBean(KeyringEncryptor.class);
             byte[] ciphertext = encryptor.encrypt(new byte[0]);
-            if (CiphertextEncoding.decode(ciphertext).length % 3 == 0) {
+            if (CiphertextEncoding.BASE64_URL.decode(ciphertext).length % 3 == 0) {
                 ciphertext = encryptor.encrypt(new byte[1]);
             }
 
