@@ -9,7 +9,6 @@ import java.time.Clock;
 import java.util.Base64;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
-import static java.util.Objects.nonNull;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 
@@ -78,7 +77,7 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
         if (Objects.isNull(key)) {
             throw rejected("unknown_key");
         }
-        if (nonNull(key.decryptUntil()) && !key.decryptUntil().isAfter(clock.instant())) {
+        if (!key.canDecryptAt(clock.instant())) {
             throw rejected("expired_key");
         }
         try {

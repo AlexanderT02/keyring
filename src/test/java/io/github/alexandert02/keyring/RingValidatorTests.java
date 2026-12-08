@@ -114,7 +114,7 @@ class RingValidatorTests {
                 Duration.ofDays(1)).warnings();
 
         // Then: the impending gap is reported.
-        assertThat(warnings).anyMatch(warning -> warning.contains("no active key"));
+        assertThat(warnings).containsExactly("keyring.rings.customer will have no active key within warn-before");
     }
 
     @Test

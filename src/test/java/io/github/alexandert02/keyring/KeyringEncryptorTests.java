@@ -96,6 +96,22 @@ class KeyringEncryptorTests {
     }
 
     @Test
+    void selectsLatestNonExpiredKey() {
+        // Given: a newer key that expires while an older key remains decryptable.
+        MutableClock clock = new MutableClock(START);
+        KeyringEncryptor encryptor = encryptor(clock, Map.of(
+                1, generator.secretKey(1, null, null),
+                2, generator.secretKey(2, SWITCH, SWITCH.plus(Duration.ofHours(1)))), Duration.ofHours(1));
+
+        // When: encryption happens after the newer key expires.
+        clock.set(SWITCH.plus(Duration.ofHours(1)));
+        byte[] packed = Base64.getUrlDecoder().decode(encryptor.encrypt("value"));
+
+        // Then: the ring selects the latest key that is still eligible.
+        assertThat(Byte.toUnsignedInt(packed[1])).isEqualTo(1);
+    }
+
+    @Test
     void decryptsOldKeyBeforeExpiry() {
         // Given: ciphertext created before the successor becomes active.
         MutableClock clock = new MutableClock(START);

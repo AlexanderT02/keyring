@@ -68,7 +68,7 @@ public final class MicrometerKeyringMetrics implements KeyringMetrics {
             registry.remove(meter);
         }
         MultiGauge gauge = MultiGauge.builder("keyring.key.known").tag("ring", ring).register(registry);
-        gauge.register(state.entries().stream()
+        gauge.register(state.keys().stream()
                 .map(key -> MultiGauge.Row.of(Tags.of("key", Integer.toString(key.id()),
                         "algorithm", key.algorithm()), 1))
                 .toList(), true);
