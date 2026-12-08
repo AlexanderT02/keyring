@@ -14,6 +14,8 @@ import java.util.Map;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
+import static java.util.Objects.requireNonNull;
+
 final class KeyringEncryptorFactory {
 
     private static final Log LOG = LogFactory.getLog(KeyringEncryptorFactory.class);
@@ -43,6 +45,7 @@ final class KeyringEncryptorFactory {
     }
 
     KeyringEncryptor create(String name) {
-        return new KeyringEncryptor(name, initialStates.get(name), clock, metrics);
+        return new KeyringEncryptor(name,
+                requireNonNull(initialStates.get(name), "Unknown ring: " + name), clock, metrics);
     }
 }

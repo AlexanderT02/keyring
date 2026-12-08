@@ -3,14 +3,17 @@ package io.github.alexandert02.keyring.crypto;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
 import io.github.alexandert02.keyring.ring.RingState;
+import io.github.alexandert02.keyring.ring.RingState.Entry;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Base64;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
+
+import static java.util.Objects.isNull;
 
 public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
 
@@ -44,8 +47,8 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
 
     @Override
     public byte[] encrypt(byte[] plaintext) {
-        RingState.Entry active = state.get().activeAt(clock.instant());
-        if (Objects.isNull(active)) {
+        @Nullable Entry active = state.get().activeAt(clock.instant());
+        if (isNull(active)) {
             throw new KeyringConfigurationException("keyring.rings." + ring + " has no active key");
         }
         byte[] encrypted = active.encryptor().encrypt(plaintext);
@@ -73,8 +76,8 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
             throw rejected("unknown_version");
         }
         int keyId = Byte.toUnsignedInt(packed[1]);
-        RingState.Entry key = state.get().key(keyId);
-        if (Objects.isNull(key)) {
+        @Nullable Entry key = state.get().key(keyId);
+        if (isNull(key)) {
             throw rejected("unknown_key");
         }
         if (!key.canDecryptAt(clock.instant())) {

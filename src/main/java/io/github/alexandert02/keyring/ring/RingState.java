@@ -8,11 +8,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 
+import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 
 public final class RingState {
@@ -71,10 +71,11 @@ public final class RingState {
     private void validateKeyTimelines(String path, List<String> errors) {
         for (int i = 0; i < keys.size(); i++) {
             Entry key = keys.get(i);
+            @Nullable Instant decryptUntil = key.decryptUntil();
             if (key.id() < 0 || key.id() > 255) {
                 errors.add(path + ".keys." + key.id() + " must have an ID from 0 to 255");
             }
-            if (nonNull(key.decryptUntil()) && !key.decryptUntil().isAfter(key.activeFrom())) {
+            if (nonNull(decryptUntil) && !decryptUntil.isAfter(key.activeFrom())) {
                 errors.add(path + ".keys." + key.id() + ".decrypt-until must be after active-from");
             }
             if (i > 0 && key.activeFrom().equals(keys.get(i - 1).activeFrom())) {
@@ -87,11 +88,11 @@ public final class RingState {
     private void validateEncryptionCoverage(String path, Instant now,
                                             @Nullable Duration maxCiphertextLifetime, List<String> errors) {
         if (keys.stream().anyMatch(key -> nonNull(key.decryptUntil()))
-                && (Objects.isNull(maxCiphertextLifetime) || maxCiphertextLifetime.isNegative()
+                && (isNull(maxCiphertextLifetime) || maxCiphertextLifetime.isNegative()
                 || maxCiphertextLifetime.isZero())) {
             errors.add(path + ".max-ciphertext-lifetime must be positive when decrypt-until is set");
         }
-        if (Objects.isNull(activeAt(now))) {
+        if (isNull(activeAt(now))) {
             errors.add(path + " has no active key");
         }
         if (encryptionKeys.isEmpty()) {
@@ -102,10 +103,11 @@ public final class RingState {
         if (nonNull(maxCiphertextLifetime) && maxCiphertextLifetime.isPositive()) {
             for (int i = 0; i + 1 < encryptionKeys.size(); i++) {
                 Entry key = encryptionKeys.get(i);
-                if (nonNull(key.decryptUntil())) {
+                @Nullable Instant decryptUntil = key.decryptUntil();
+                if (nonNull(decryptUntil)) {
                     Instant requiredUntil = encryptionKeys.get(i + 1).activeFrom()
                             .plus(maxCiphertextLifetime);
-                    if (key.decryptUntil().isBefore(requiredUntil)) {
+                    if (decryptUntil.isBefore(requiredUntil)) {
                         errors.add(path + ".keys." + key.id() + ".decrypt-until must be at least "
                                 + requiredUntil + " to cover max-ciphertext-lifetime");
                     }
@@ -127,20 +129,20 @@ public final class RingState {
         }
         return boundaries.stream()
                 .filter(boundary -> !boundary.isBefore(now) && !boundary.isAfter(warningHorizon))
-                .anyMatch(boundary -> Objects.isNull(activeAt(boundary)));
+                .anyMatch(boundary -> isNull(activeAt(boundary)));
     }
 
     private void validateReload(String path, RingState previous, Instant now,
                                 List<String> errors, List<String> warnings) {
         for (Entry current : keys) {
-            Entry old = previous.key(current.id());
+            @Nullable Entry old = previous.key(current.id());
             if (nonNull(old) && !old.fingerprint().equals(current.fingerprint())) {
                 errors.add(path + ".keys." + current.id()
                         + " cannot change algorithm or key material on reload");
             }
         }
         for (Entry old : previous.keys()) {
-            if (Objects.isNull(key(old.id())) && old.canDecryptAt(now)) {
+            if (isNull(key(old.id())) && old.canDecryptAt(now)) {
                 warnings.add(path + ".keys." + old.id() + " disappeared before decrypt-until");
             }
         }
@@ -159,7 +161,7 @@ public final class RingState {
         }
 
         public boolean canDecryptAt(Instant now) {
-            return Objects.isNull(decryptUntil) || decryptUntil.isAfter(now);
+            return isNull(decryptUntil) || decryptUntil.isAfter(now);
         }
 
         @Override

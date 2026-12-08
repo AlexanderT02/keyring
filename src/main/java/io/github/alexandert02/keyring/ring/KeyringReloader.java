@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.SmartLifecycle;
 
 import static java.util.Objects.nonNull;
+import static java.util.Objects.requireNonNull;
 
 public final class KeyringReloader implements SmartLifecycle {
 
@@ -60,7 +61,8 @@ public final class KeyringReloader implements SmartLifecycle {
             Map<String, RingState> next = new LinkedHashMap<>();
             List<String> warnings = new ArrayList<>();
             for (Map.Entry<String, KeyringEncryptor> entry : encryptors.entrySet()) {
-                RingValidator.Result result = validator.validate(entry.getKey(), definitions.get(entry.getKey()),
+                RingValidator.Result result = validator.validate(entry.getKey(),
+                        requireNonNull(definitions.get(entry.getKey()), "Missing ring: " + entry.getKey()),
                         entry.getValue().state(), clock.instant(), warnBefore);
                 next.put(entry.getKey(), result.requireValid());
                 warnings.addAll(result.warnings());
@@ -68,8 +70,9 @@ public final class KeyringReloader implements SmartLifecycle {
             for (String warning : warnings) {
                 LOG.warn(warning);
             }
-            for (Map.Entry<String, RingState> entry : next.entrySet()) {
-                encryptors.get(entry.getKey()).replaceState(entry.getValue());
+            for (Map.Entry<String, KeyringEncryptor> entry : encryptors.entrySet()) {
+                entry.getValue().replaceState(requireNonNull(next.get(entry.getKey()),
+                        "Missing validated ring: " + entry.getKey()));
             }
             metrics.recordReload(true);
             return true;
@@ -104,8 +107,9 @@ public final class KeyringReloader implements SmartLifecycle {
 
     @Override
     public synchronized void stop() {
-        if (nonNull(scheduler)) {
-            scheduler.shutdownNow();
+        @Nullable ScheduledExecutorService current = scheduler;
+        if (nonNull(current)) {
+            current.shutdownNow();
             scheduler = null;
         }
         running = false;
