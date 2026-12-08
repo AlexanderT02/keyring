@@ -65,7 +65,7 @@ public final class KeyringReloader implements SmartLifecycle {
                 throw new KeyringConfigurationException("keyring.rings names cannot change on reload");
             }
             Map<String, RingSnapshot> next = new LinkedHashMap<>();
-            List<String> warnings = new ArrayList<>();
+            List<ValidationIssue> warnings = new ArrayList<>();
             for (Map.Entry<String, KeyringEncryptor> entry : encryptors.entrySet()) {
                 RingValidator.Result result = validator.validate(entry.getKey(),
                         requireNonNull(definitions.get(entry.getKey()), "Missing ring: " + entry.getKey()),
@@ -73,7 +73,7 @@ public final class KeyringReloader implements SmartLifecycle {
                 next.put(entry.getKey(), result.requireValid());
                 warnings.addAll(result.warnings());
             }
-            for (String warning : warnings) {
+            for (ValidationIssue warning : warnings) {
                 LOG.warn(warning);
             }
             for (Map.Entry<String, KeyringEncryptor> entry : encryptors.entrySet()) {

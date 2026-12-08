@@ -1,6 +1,7 @@
 package io.github.alexandert02.keyring.ring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
@@ -16,11 +17,13 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
 public final class RingValidator {
@@ -33,19 +36,20 @@ public final class RingValidator {
 
     public Result validate(String name, KeyringProperties.KeySet ring, @Nullable RingSnapshot previous,
                            Instant now, Duration warnBefore) {
-        String path = "keyring.rings." + name;
-        List<String> errors = new ArrayList<>();
+        PropertyPath path = PropertyPath.keyring(name);
+        List<ValidationIssue> errors = new ArrayList<>();
         Map<Integer, RingSnapshot.Entry> entries = new LinkedHashMap<>();
 
         for (Map.Entry<Integer, KeyringProperties.KeyDefinition> definition : ring.keys().entrySet()) {
             int id = definition.getKey();
-            String keyPath = path + ".keys." + id;
+            PropertyPath keyPath = path.key(id);
             KeyringProperties.KeyDefinition key = definition.getValue();
             Instant start = requireNonNullElse(key.activeFrom(), Instant.EPOCH);
             String algorithmName = key.algorithm();
             EncryptionAlgorithm algorithm = algorithms.get(algorithmName);
             if (isNull(algorithm)) {
-                errors.add(keyPath + ".algorithm is unknown; available algorithms: " + algorithms.names());
+                errors.add(new ValidationIssue(keyPath.algorithm(),
+                        "is unknown; available algorithms: " + algorithms.names()));
                 continue;
             }
             KeyMaterial material = material(key, keyPath, errors);
@@ -58,19 +62,21 @@ public final class RingValidator {
                         algorithm.create(material), start, key.decryptUntil(), fingerprint));
             }
             catch (RuntimeException ex) {
-                errors.add(keyPath + ".algorithm cannot use the configured key material");
+                errors.add(new ValidationIssue(keyPath.algorithm(),
+                        "cannot use the configured key material"));
             }
         }
 
         RingSnapshot snapshot = new RingSnapshot(name, ring.maxCiphertextLifetime(), entries.values());
         RingSnapshot.LifecycleResult lifecycle = snapshot.validate(previous, now, warnBefore);
         errors.addAll(lifecycle.errors());
-        return new Result(List.copyOf(errors), lifecycle.warnings(), snapshot);
+        return new Result(errors, lifecycle.warnings(), errors.isEmpty() ? Optional.of(snapshot) : Optional.empty());
     }
 
-    private static @Nullable KeyMaterial material(KeyringProperties.KeyDefinition key, String path, List<String> errors) {
+    private static @Nullable KeyMaterial material(KeyringProperties.KeyDefinition key, PropertyPath path,
+                                                  List<ValidationIssue> errors) {
         KeyringProperties.KeyDefinition.Material configured = key.material();
-        String materialPath = path + ".material";
+        PropertyPath materialPath = path.material();
         String secret = configured.secret();
         String password = configured.password();
         String salt = configured.salt();
@@ -78,13 +84,14 @@ public final class RingValidator {
             try {
                 byte[] decoded = Base64.getDecoder().decode(secret);
                 if (decoded.length != 16 && decoded.length != 24 && decoded.length != 32) {
-                    errors.add(materialPath + ".secret must decode to 16, 24, or 32 bytes for AES");
+                    errors.add(new ValidationIssue(materialPath.secret(),
+                            "must decode to 16, 24, or 32 bytes for AES"));
                     return null;
                 }
                 return new KeyMaterial.Secret(new SecretKeySpec(decoded, "AES"));
             }
             catch (IllegalArgumentException ex) {
-                errors.add(materialPath + ".secret must be valid Base64");
+                errors.add(new ValidationIssue(materialPath.secret(), "must be valid Base64"));
                 return null;
             }
         }
@@ -92,17 +99,18 @@ public final class RingValidator {
             try {
                 byte[] decoded = HexFormat.of().parseHex(salt);
                 if (decoded.length < 8) {
-                    errors.add(materialPath + ".salt must contain at least 8 bytes of hex");
+                    errors.add(new ValidationIssue(materialPath.salt(),
+                            "must contain at least 8 bytes of hex"));
                     return null;
                 }
                 return new KeyMaterial.Password(password, salt);
             }
             catch (IllegalArgumentException ex) {
-                errors.add(materialPath + ".salt must be valid hex");
+                errors.add(new ValidationIssue(materialPath.salt(), "must be valid hex"));
                 return null;
             }
         }
-        errors.add(materialPath + " must have either secret or password and salt");
+        errors.add(new ValidationIssue(materialPath, "must have either secret or password and salt"));
         return null;
     }
 
@@ -126,13 +134,20 @@ public final class RingValidator {
         }
     }
 
-    public record Result(List<String> errors, List<String> warnings, RingSnapshot snapshot) {
+    public record Result(List<ValidationIssue> errors, List<ValidationIssue> warnings,
+                         Optional<RingSnapshot> snapshot) {
+
+        public Result {
+            errors = List.copyOf(errors);
+            warnings = List.copyOf(warnings);
+            snapshot = requireNonNull(snapshot);
+            if (errors.isEmpty() != snapshot.isPresent()) {
+                throw new IllegalArgumentException("A snapshot must be present exactly when validation succeeds");
+            }
+        }
 
         public RingSnapshot requireValid() {
-            if (!errors.isEmpty()) {
-                throw new KeyringConfigurationException(String.join("; ", errors));
-            }
-            return snapshot;
+            return snapshot.orElseThrow(() -> new KeyringConfigurationException(errors));
         }
     }
 }

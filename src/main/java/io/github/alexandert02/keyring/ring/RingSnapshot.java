@@ -1,5 +1,6 @@
 package io.github.alexandert02.keyring.ring;
 
+import io.github.alexandert02.keyring.config.PropertyPath;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,12 +22,12 @@ import static java.util.Objects.nonNull;
 
 public final class RingSnapshot {
 
-    private final String path;
+    private final PropertyPath path;
     private final @Nullable Duration maxCiphertextLifetime;
     private final SequencedMap<Integer, Entry> keys;
 
     RingSnapshot(String name, @Nullable Duration maxCiphertextLifetime, Collection<Entry> entries) {
-        path = "keyring.rings." + name;
+        path = PropertyPath.keyring(name);
         this.maxCiphertextLifetime = maxCiphertextLifetime;
         Map<Integer, Entry> indexed = new HashMap<>();
         for (Entry entry : entries) {
@@ -59,13 +60,13 @@ public final class RingSnapshot {
     }
 
     LifecycleResult validate(@Nullable RingSnapshot previous, Instant now, Duration warnBefore) {
-        List<String> errors = new ArrayList<>();
-        List<String> warnings = new ArrayList<>();
+        List<ValidationIssue> errors = new ArrayList<>();
+        List<ValidationIssue> warnings = new ArrayList<>();
 
         validateKeyTimelines(errors);
         validateEncryptionCoverage(now, errors);
         if (hasGapWithin(now, warnBefore)) {
-            warnings.add(path + " will have no active key within warn-before");
+            warnings.add(new ValidationIssue(path, "will have no active key within warn-before"));
         }
         if (nonNull(previous)) {
             validateReload(previous, now, errors, warnings);
@@ -73,40 +74,43 @@ public final class RingSnapshot {
         return new LifecycleResult(errors, warnings);
     }
 
-    private void validateKeyTimelines(List<String> errors) {
-        @Nullable Entry previous = null;
+    private void validateKeyTimelines(List<ValidationIssue> errors) {
+        Entry previous = null;
         for (Entry key : keys.values()) {
             Instant decryptUntil = key.decryptUntil();
             if (key.id() < 0 || key.id() > 255) {
-                errors.add(path + ".keys." + key.id() + " must have an ID from 0 to 255");
+                errors.add(new ValidationIssue(keyPath(key.id()), "must have an ID from 0 to 255"));
             }
             if (nonNull(decryptUntil) && !decryptUntil.isAfter(key.activeFrom())) {
-                errors.add(path + ".keys." + key.id() + ".decrypt-until must be after active-from");
+                errors.add(new ValidationIssue(keyPath(key.id()).decryptUntil(),
+                        "must be after active-from"));
             }
             if (nonNull(previous) && key.activeFrom().equals(previous.activeFrom())) {
-                errors.add(path + ".keys." + key.id() + ".active-from duplicates " + path
-                        + ".keys." + previous.id() + ".active-from");
+                errors.add(new ValidationIssue(keyPath(key.id()).activeFrom(),
+                        "duplicates " + keyPath(previous.id()).activeFrom()));
             }
             previous = key;
         }
     }
 
-    private void validateEncryptionCoverage(Instant now, List<String> errors) {
+    private void validateEncryptionCoverage(Instant now, List<ValidationIssue> errors) {
         if (keys.values().stream().anyMatch(key -> nonNull(key.decryptUntil()))
                 && (isNull(maxCiphertextLifetime) || maxCiphertextLifetime.isNegative()
                 || maxCiphertextLifetime.isZero())) {
-            errors.add(path + ".max-ciphertext-lifetime must be positive when decrypt-until is set");
+            errors.add(new ValidationIssue(path.maxCiphertextLifetime(),
+                    "must be positive when decrypt-until is set"));
         }
         if (activeKeyAt(now).isEmpty()) {
-            errors.add(path + " has no active key");
+            errors.add(new ValidationIssue(path, "has no active key"));
         }
         if (keys.values().stream().allMatch(Entry::decryptOnly)) {
             for (Entry key : keys.values()) {
-                errors.add(path + ".keys." + key.id() + ".algorithm is decrypt-only and cannot encrypt");
+                errors.add(new ValidationIssue(keyPath(key.id()).algorithm(),
+                        "is decrypt-only and cannot encrypt"));
             }
         }
         if (nonNull(maxCiphertextLifetime) && maxCiphertextLifetime.isPositive()) {
-            @Nullable Entry previous = null;
+            Entry previous = null;
             for (Entry key : keys.values()) {
                 if (key.decryptOnly()) {
                     continue;
@@ -115,8 +119,8 @@ public final class RingSnapshot {
                 if (nonNull(previous) && nonNull(decryptUntil)) {
                     Instant requiredUntil = key.activeFrom().plus(maxCiphertextLifetime);
                     if (decryptUntil.isBefore(requiredUntil)) {
-                        errors.add(path + ".keys." + previous.id() + ".decrypt-until must be at least "
-                                + requiredUntil + " to cover max-ciphertext-lifetime");
+                        errors.add(new ValidationIssue(keyPath(previous.id()).decryptUntil(),
+                                "must be at least " + requiredUntil + " to cover max-ciphertext-lifetime"));
                     }
                 }
                 previous = key;
@@ -141,17 +145,17 @@ public final class RingSnapshot {
     }
 
     private void validateReload(RingSnapshot previous, Instant now,
-                                List<String> errors, List<String> warnings) {
+                                List<ValidationIssue> errors, List<ValidationIssue> warnings) {
         for (Entry current : keys.values()) {
             if (previous.findKey(current.id())
                     .filter(old -> !old.fingerprint().equals(current.fingerprint())).isPresent()) {
-                errors.add(path + ".keys." + current.id()
-                        + " cannot change algorithm or key material on reload");
+                errors.add(new ValidationIssue(keyPath(current.id()),
+                        "cannot change algorithm or key material on reload"));
             }
         }
         for (Entry old : previous.keys()) {
             if (findKey(old.id()).isEmpty() && old.canDecryptAt(now)) {
-                warnings.add(path + ".keys." + old.id() + " disappeared before decrypt-until");
+                warnings.add(new ValidationIssue(keyPath(old.id()), "disappeared before decrypt-until"));
             }
         }
     }
@@ -159,6 +163,10 @@ public final class RingSnapshot {
     @Override
     public String toString() {
         return "RingSnapshot[keyIds=" + keys.keySet() + "]";
+    }
+
+    private PropertyPath keyPath(int id) {
+        return path.key(id);
     }
 
     public record Entry(int id, String algorithm, boolean decryptOnly, BytesEncryptor encryptor,
@@ -178,7 +186,7 @@ public final class RingSnapshot {
         }
     }
 
-    public record LifecycleResult(List<String> errors, List<String> warnings) {
+    public record LifecycleResult(List<ValidationIssue> errors, List<ValidationIssue> warnings) {
 
         public LifecycleResult {
             errors = List.copyOf(errors);

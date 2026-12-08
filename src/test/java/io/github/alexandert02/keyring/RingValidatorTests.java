@@ -1,10 +1,12 @@
 package io.github.alexandert02.keyring;
 
 import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.config.PropertyPath;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
+import io.github.alexandert02.keyring.ring.ValidationIssue;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -35,10 +37,10 @@ class RingValidatorTests {
         KeyringProperties.KeySet ring = GENERATOR.ring(false, lifetime, keys);
 
         // When: the ring is validated.
-        List<String> errors = validator.validate("customer", ring, null, NOW, Duration.ofDays(7)).errors();
+        List<ValidationIssue> errors = validator.validate("customer", ring, null, NOW, Duration.ofDays(7)).errors();
 
         // Then: the error identifies the offending property.
-        assertThat(errors).anyMatch(error -> error.contains(expectedPath));
+        assertThat(errors).anyMatch(error -> error.toString().contains(expectedPath));
     }
 
     static Stream<Arguments> invalidConfigurations() {
@@ -80,11 +82,11 @@ class RingValidatorTests {
                 GENERATOR.secretKey(1))), null, NOW, Duration.ofDays(7)).requireValid();
 
         // When: the new definition is validated against the loaded state.
-        List<String> errors = validator.validate("customer", ring(Map.of(1,
+        List<ValidationIssue> errors = validator.validate("customer", ring(Map.of(1,
                 GENERATOR.secretKey(2))), previous, NOW, Duration.ofDays(7)).errors();
 
         // Then: the changed key ID is rejected.
-        assertThat(errors).anyMatch(error -> error.contains("keyring.rings.customer.keys.1"));
+        assertThat(errors).anyMatch(error -> error.toString().contains("keyring.rings.customer.keys.1"));
     }
 
     @Test
@@ -98,11 +100,11 @@ class RingValidatorTests {
                 null, null);
 
         // When: the new definition is validated against the loaded state.
-        List<String> errors = validator.validate("customer", ring(Map.of(1, changed)), previous,
+        List<ValidationIssue> errors = validator.validate("customer", ring(Map.of(1, changed)), previous,
                 NOW, Duration.ofDays(7)).errors();
 
         // Then: changing the algorithm of an existing ID is rejected.
-        assertThat(errors).anyMatch(error -> error.contains("keyring.rings.customer.keys.1"));
+        assertThat(errors).anyMatch(error -> error.toString().contains("keyring.rings.customer.keys.1"));
     }
 
     @Test
@@ -112,11 +114,12 @@ class RingValidatorTests {
                 Map.of(1, GENERATOR.secretKey(1, null, LATER)));
 
         // When: the ring is validated.
-        List<String> warnings = validator.validate("customer", ring, null, NOW,
+        List<ValidationIssue> warnings = validator.validate("customer", ring, null, NOW,
                 Duration.ofDays(1)).warnings();
 
         // Then: the impending gap is reported.
-        assertThat(warnings).containsExactly("keyring.rings.customer will have no active key within warn-before");
+        assertThat(warnings).containsExactly(new ValidationIssue(PropertyPath.keyring("customer"),
+                "will have no active key within warn-before"));
     }
 
     @Test
@@ -126,11 +129,11 @@ class RingValidatorTests {
                 GENERATOR.secretKey(1))), null, NOW, Duration.ofDays(7)).requireValid();
 
         // When: a new key replaces it in the source.
-        List<String> warnings = validator.validate("customer", ring(Map.of(2,
+        List<ValidationIssue> warnings = validator.validate("customer", ring(Map.of(2,
                 GENERATOR.secretKey(2))), previous, NOW, Duration.ofDays(7)).warnings();
 
         // Then: the old key's removal is reported.
-        assertThat(warnings).anyMatch(warning -> warning.contains("keys.1 disappeared"));
+        assertThat(warnings).anyMatch(warning -> warning.toString().contains("keys.1 disappeared"));
     }
 
     private static KeyringProperties.KeySet ring(Map<Integer, KeyringProperties.KeyDefinition> keys) {
