@@ -1,10 +1,36 @@
 # Keyring Spring Boot Starter
 
-Keyring is a Spring Boot 4.2 starter for encrypting values shared between services. It provides named encryptors, scheduled key activation and reload, validation that protects key rotation, built-in AES-GCM encryption and legacy AES-CBC decryption, custom key and algorithm sources, and optional Micrometer metrics. It targets Java 25.
+[![Build](https://github.com/AlexanderT02/keyring/actions/workflows/build.yml/badge.svg)](https://github.com/AlexanderT02/keyring/actions/workflows/build.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.alexandert02/keyring-spring-boot-starter)](https://central.sonatype.com/artifact/io.github.alexandert02/keyring-spring-boot-starter)
 
-## Install
+Encrypt values that several Spring Boot services share, and rotate the keys without downtime.
 
-Add the starter to each service that encrypts or decrypts values:
+Keyring gives every service the same named **rings** of keys. Each ring encrypts with exactly one active key and can still decrypt with older keys, so you can introduce a new key, switch to it at a planned time, and retire the old one while all services keep reading each other's values.
+
+- AES-GCM encryption, plus decrypt-only AES-CBC for legacy data
+- Scheduled key activation and expiry, reloaded at runtime
+- Validation that rejects unsafe rotations before they cause outages
+- Actuator health, Micrometer metrics, custom key sources and algorithms
+
+Requires Java 25 and Spring Boot 4.2.
+
+## Contents
+
+- [Quick start](#quick-start)
+- [How it works](#how-it-works)
+- [Configuration](#configuration)
+- [Key rotation](#key-rotation)
+- [Errors](#errors)
+- [Operations](#operations)
+- [Extending Keyring](#extending-keyring)
+- [Security considerations](#security-considerations)
+- [Development](#development)
+
+## Quick start
+
+**1. Add the dependency** to every service that encrypts or decrypts values.
+
+Maven:
 
 ```xml
 <dependency>
@@ -14,7 +40,93 @@ Add the starter to each service that encrypts or decrypts values:
 </dependency>
 ```
 
-The starter is available on Maven Central. Generate a Base64 AES key with `openssl rand -base64 32`. AES keys of 16, 24, or 32 random bytes are accepted; 32 bytes is recommended. For password-based keys, use a strong password from your secret manager and generate a 16-byte salt with `openssl rand -hex 16`. The validator accepts salts of at least 8 bytes, while 16 bytes is recommended. Store all key material in your secret manager and inject it through environment variables.
+Gradle (Kotlin DSL):
+
+```kotlin
+implementation("io.github.alexandert02:keyring-spring-boot-starter:0.1.0")
+```
+
+**2. Generate a key** and store it in your secret manager:
+
+```bash
+openssl rand -base64 32
+```
+
+**3. Configure a ring.** Inject the key through an environment variable; never commit it.
+
+```yaml
+keyring:
+  rings:
+    customer:
+      keys:
+        1:
+          material:
+            secret: ${CUSTOMER_KEY_1}
+```
+
+**4. Inject the encryptor.** Each ring becomes a bean named `<ring>Encryptor`.
+
+```java
+@Service
+class TokenService {
+
+    private final KeyringEncryptor customerEncryptor;
+
+    TokenService(@Qualifier("customerEncryptor") KeyringEncryptor customerEncryptor) {
+        this.customerEncryptor = customerEncryptor;
+    }
+
+    String protect(String customerId) {
+        return customerEncryptor.encrypt(customerId);   // "b64:AgE..."
+    }
+
+    String reveal(String token) {
+        return customerEncryptor.decrypt(token);        // throws InvalidCiphertextException if rejected
+    }
+}
+```
+
+Every service with the same ring configuration can now decrypt what the others encrypt.
+
+## How it works
+
+A **ring** is a named set of keys for one purpose, such as `customer` or `payment`. Each **key** has an ID from 0 to 255 and a lifetime. At any moment, exactly one key of a ring is **active**: the one with the latest `active-from` that has already started and is not expired. That key encrypts. Every known, unexpired key decrypts.
+
+```mermaid
+flowchart LR
+    subgraph Encrypt
+        P[plaintext] --> A{active key<br/>at this moment}
+        A --> C["b64: + version + key ID + encrypted bytes"]
+    end
+    subgraph Decrypt
+        C2[ciphertext] --> H[read key ID<br/>from header]
+        H --> K{key known and<br/>not expired?}
+        K -- yes --> D[decrypt and<br/>verify with AES-GCM]
+        K -- no --> R[InvalidCiphertextException]
+        D -- tampered --> R
+        D -- valid --> P2[plaintext]
+    end
+```
+
+Because the key ID travels with every ciphertext, a service picks the right key automatically, even for values encrypted before a rotation.
+
+### Ciphertext format
+
+```
+b64:AgGyR3k...    or    b64url:AgGyR3k...
+└┬─┘└──────┬──┘
+ │         └─ Base64 of:  ┌─────────┬────────┬──────────────────────────────┐
+ │                        │ version │ key ID │ encrypted bytes (IV + data   │
+ │                        │ 1 byte  │ 1 byte │ + authentication tag)        │
+ │                        └─────────┴────────┴──────────────────────────────┘
+ └─ encoding, configured per key: b64 (standard Base64) or b64url (URL-safe, no padding)
+```
+
+The encryptor accepts and returns both `String` and `byte[]` values.
+
+## Configuration
+
+A complete example with two rings:
 
 ```yaml
 keyring:
@@ -26,76 +138,166 @@ keyring:
       max-ciphertext-lifetime: 1h
       keys:
         1:
-          algorithm: aes-gcm
           material:
             secret: ${CUSTOMER_KEY_1}
-          active-from: 2026-01-01T00:00:00Z
           decrypt-until: 2026-12-11T00:00:00Z
         2:
-          algorithm: aes-gcm
-          ciphertext-encoding: base64-url # optional; default: base64
+          ciphertext-encoding: base64-url
           material:
             secret: ${CUSTOMER_KEY_2}
           active-from: 2026-12-10T00:00:00Z
     payment:
       keys:
         1:
-          algorithm: aes-gcm
           material:
             password: ${PAYMENT_PASSWORD}
             salt: ${PAYMENT_SALT}
 ```
 
-Each name under `rings` is a key set; each numeric entry under `keys` identifies one key. Key material is grouped under `material`: provide either a Base64 AES `secret` containing 16, 24, or 32 bytes, or a `password` and hex `salt` of at least eight bytes. An omitted `active-from` means the Unix epoch, an omitted `algorithm` means `aes-gcm`, and a key set with a single key needs no timestamps. A key ID is an integer from 0 to 255.
+### `keyring.*`
 
-`reload-interval` defaults to five minutes; set it to `0` to disable periodic reloads. `warn-before` defaults to seven days. Ciphertext encoding is configured per key under `keyring.rings.<ring>.keys.<id>.ciphertext-encoding`. It defaults to standard Base64; set it to `base64-url` for URL-safe Base64 without padding.
+| Property | Default | Description |
+|---|---|---|
+| `reload-interval` | `5m` | How often keys are reloaded at runtime. `0` disables reloads. |
+| `warn-before` | `7d` | Logs a warning when a ring will have no active key within this period. |
 
-## Algorithms and validation
+### `keyring.rings.<ring>.*`
 
-The built-in `aes-gcm` algorithm encrypts and decrypts with a 16, 24, or 32-byte AES key (32 bytes recommended), or a password and salt. The built-in `aes-cbc` algorithm is decrypt-only and accepts password plus salt for legacy ciphertexts. A decrypt-only key cannot be selected for encryption. Applications can add an `EncryptionAlgorithm` bean; duplicate algorithm names are rejected.
+| Property | Default | Description |
+|---|---|---|
+| `primary` | `false` | Makes this ring's encryptor the `@Primary` `KeyringEncryptor` bean. |
+| `max-ciphertext-lifetime` | none | How long a ciphertext is used after it is created, for example a token's validity. Required as soon as any key has `decrypt-until`; see [key rotation](#key-rotation). |
 
-At startup and on reload, the starter checks key IDs, key material, algorithm names, activation times, expiration times, active-key coverage, and the configured ciphertext lifetime. Reloads also reject a change to the algorithm or material of an existing key ID. Error messages include the relevant property path. Key material is omitted from property and key-material string representations and is not included in reload failure logs.
+### `keyring.rings.<ring>.keys.<id>.*`
 
-Inject the encryptor by its bean name or with `@Qualifier`:
+| Property | Default | Description |
+|---|---|---|
+| `algorithm` | `aes-gcm` | `aes-gcm`, or `aes-cbc` to decrypt legacy data. Custom algorithms can be added. |
+| `material.secret` | – | Base64 AES key of 16, 24, or 32 bytes (32 recommended). |
+| `material.password` / `material.salt` | – | Alternative to `secret`: a password and a hex salt of at least 8 bytes (16 recommended, `openssl rand -hex 16`). |
+| `active-from` | Unix epoch | When this key starts to encrypt. A ring with one key needs no timestamps. |
+| `decrypt-until` | never | When this key stops decrypting. |
+| `ciphertext-encoding` | `base64` | `base64-url` produces URL-safe ciphertexts without padding. |
 
-```java
-public TokenService(@Qualifier("customerEncryptor") KeyringEncryptor customerEncryptor) {
-    this.customerEncryptor = customerEncryptor;
-}
+Configure exactly one of `secret` or `password` with `salt`. Every problem is reported at startup with its property path:
+
+```
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+Invalid keyring configuration (2 problems):
+  - keyring.rings.customer.keys.1.material.secret must be valid Base64
+  - keyring.rings.customer has no active key
 ```
 
-The encryptor supports both `String` and `byte[]` values. Ciphertext uses an explicit `b64:` or `b64url:` prefix, followed by a versioned header, key ID, and encrypted bytes. Each key emits its configured representation (standard Base64 by default, or Base64URL without padding). Decryption reads the prefix and selects the corresponding decoder directly. Decrypting malformed, unknown, expired, or unauthentic ciphertext throws `InvalidCiphertextException`; an HTTP service will typically translate that to a 401 response.
+## Key rotation
 
-## Security considerations
+Rotation replaces the active key of a ring while every service keeps working. The plan is expressed entirely in configuration: you add the new key with a future `active-from`, and every service switches at that moment on its own.
 
-The built-in `aes-gcm` algorithm uses Spring Security's `AesGcmBytesEncryptor`, which does not support additional authenticated data (AAD). The ciphertext header (version and key ID) and the ring name are therefore not cryptographically bound to the encrypted bytes. Tampering with the header still fails authentication, because a different key or a modified payload does not verify. However, a ciphertext from one ring can be decrypted by another ring when both rings contain the same key ID with the same key material. **Never reuse key material across rings** if values must not be accepted outside the ring that produced them.
-
-Password-based keys are derived by Spring Security with PBKDF2-HMAC-SHA256 and 600,000 iterations. The derivation runs once when a key is first loaded; reloads reuse the encryptor of every key whose algorithm and material are unchanged. Prefer random `secret` keys anyway; use `password` and `salt` only when a password is given by an existing system.
-
-## Rotate keys
-
-1. Add a new key ID with `active-from` in the future. Give every service enough time to load it; use a lead time comfortably longer than `reload-interval`.
-2. Verify that every instance knows the new key. The key can decrypt before `active-from`, while the old key remains active for encryption.
-3. At `active-from`, all instances with synchronized clocks switch encryption to the new key automatically. Keep clocks synchronized with NTP.
-4. Set the old key's `decrypt-until` at least `max-ciphertext-lifetime` after the switch. Remove it only after that time and after checking decryption traffic.
-
-```text
-add key 2             key 2 active              key 1 expires          remove key 1
-    |----------------------|----------------------------|------------------------|
-    all services load it    new encryption uses key 2    old data rejected
+```mermaid
+gantt
+    title Rotating the customer ring from key 1 to key 2
+    dateFormat YYYY-MM-DD HH:mm
+    axisFormat %d.%m. %H:%M
+    section Key 1
+    encrypts and decrypts               :active, k1a, 2026-12-01 00:00, 2026-12-10 00:00
+    decrypts only                       :k1b, 2026-12-10 00:00, 2026-12-11 00:00
+    section Key 2
+    deployed, decrypts only             :k2a, 2026-12-08 00:00, 2026-12-10 00:00
+    encrypts and decrypts               :active, k2b, 2026-12-10 00:00, 2026-12-13 00:00
+    section You
+    1 add key 2                         :milestone, m1, 2026-12-08 00:00, 0d
+    2 key 2 becomes active              :milestone, m2, 2026-12-10 00:00, 0d
+    3 key 1 expires                     :milestone, m3, 2026-12-11 00:00, 0d
+    4 remove key 1                      :milestone, m4, 2026-12-12 00:00, 0d
 ```
 
-**NEVER change the algorithm or material of an existing key ID.** Add a new ID to change either one. A reload that changes an existing ID is rejected and the loaded keys remain in use.
+| Step | What you do | Why |
+|---|---|---|
+| **1. Add the new key** | Add key 2 with `active-from` in the future, at least several `reload-interval`s ahead. | Every service must know key 2 **before** anyone encrypts with it. Until then it only decrypts. |
+| **2. Let it activate** | Nothing. At `active-from`, every service switches to key 2. | Values from key 1 stay readable. Keep clocks in sync with NTP. |
+| **3. Expire the old key** | Set key 1's `decrypt-until` to at least `active-from` of key 2 plus `max-ciphertext-lifetime`. | Values encrypted just before the switch stay valid for their whole lifetime. The validator enforces this minimum. |
+| **4. Remove the old key** | Delete key 1 after `decrypt-until`, once metrics show no more decrypts with it. | Removing it earlier makes remaining values unreadable. |
 
-**If ciphertexts are stored long term, removing a key makes those values permanently unreadable. Re-encrypt them first or keep the key.**
+### Why step 1 needs a lead time
 
-For emergency rotation after a leaked key, add a new key with `active-from` set to now and set the old key's `decrypt-until` to now. Some instances may reject traffic briefly until they reload the new configuration. `aes-cbc` is available only for decrypting legacy data and must never become the active key.
+During a rollout, services load new configuration at different moments. If a key became active immediately, a service that already knows it could encrypt a value that another service cannot read yet:
 
-## Reloads and key sources
+```mermaid
+sequenceDiagram
+    participant O as orders service<br/>(knows key 1 and 2)
+    participant B as billing service<br/>(knows key 1 only)
+    Note over O,B: Safe: key 2 added with a future active-from
+    O->>B: value encrypted with key 1
+    B-->>O: decrypted ✔
+    Note over O,B: Unsafe: key 2 active before billing reloaded
+    O->>B: value encrypted with key 2
+    B-->>O: rejected: unknown_key ✘
+```
 
-Ring names are fixed at startup, while their keys are reloaded every five minutes by default. Set `reload-interval: 0` to disable periodic reloads. A failed reload keeps the previous state. Invalid initial configuration prevents the application from starting. All validation errors identify the affected `keyring.rings` property path.
+Check with the `keyring_key_known` metric that every instance knows the new key before its `active-from`.
 
-The default `PropertiesKeyringSource` rebinds `keyring.rings` from the Spring environment on every load. Ring names are fixed at startup so the starter can register one encryptor bean per ring; a custom source can update the ring definitions and keys, but cannot add or remove ring names. To use Vault or a cloud secret manager, provide your own `KeyringSource` bean. External source implementations are not included.
+### Rules
+
+- **Never change the algorithm or material of an existing key ID.** Add a new ID instead. A reload that changes an existing key is rejected, and the loaded keys stay in use.
+- **Stored ciphertexts become unreadable when their key is removed.** Re-encrypt long-lived data first, or keep the key.
+- **Emergency rotation after a leak:** add a new key with `active-from` set to now and set the leaked key's `decrypt-until` to now. Services reject values from the leaked key as soon as they reload; some requests may fail until every service has the new key.
+- **Legacy data:** add the old key with `algorithm: aes-cbc`. It decrypts existing values but never becomes active.
+
+## Errors
+
+`decrypt` throws `InvalidCiphertextException` when it rejects a value. Its `reason()` is one of:
+
+| Reason | Meaning |
+|---|---|
+| `malformed` | Not a Keyring ciphertext, or the Base64 is broken. |
+| `unknown_version` | Written by an incompatible format version. |
+| `unknown_key` | The key ID is not configured in this service, for example after removal or before a reload. |
+| `expired_key` | The key is past its `decrypt-until`. |
+| `authentication_failed` | The value was modified, or was encrypted with different key material. |
+
+An HTTP service typically answers all of them with `401 Unauthorized`. The reason is also recorded in the `keyring.decrypt.rejected` metric.
+
+## Operations
+
+### Reloads
+
+Keys are reloaded every `reload-interval` without a restart, so steps 1 to 4 of a rotation only need a configuration change. A reload is all or nothing: if any ring is invalid, every ring keeps its previous keys and the problems are logged with their property paths. Ring names are fixed at startup, because each ring is registered as a bean.
+
+### Health
+
+With Actuator, the `keyring` health component reports the active key per ring, the last successful load, and the result of the latest reload attempt. A failed reload stays `UP`, since the previous keys remain loaded and working.
+
+### Metrics
+
+With a Micrometer `MeterRegistry`, the starter records:
+
+| Metric | Tags | Use |
+|---|---|---|
+| `keyring.encrypt`, `keyring.decrypt` | `ring`, `key`, `algorithm` | Which keys are still in use |
+| `keyring.decrypt.rejected` | `ring`, `reason` | Attacks, misconfiguration, missed reloads |
+| `keyring.reload` | `result` | Failed reloads |
+| `keyring.key.known` | `ring`, `key`, `algorithm` | Whether every instance knows a key before it activates |
+| `keyring.active.key.age` | `ring` | How long ago the last rotation happened |
+
+Useful Prometheus queries during a rotation:
+
+```promql
+# Is anything still decrypting with each key?
+sum by (key) (rate(keyring_decrypt_total{ring="customer"}[1h]))
+
+# Has every instance loaded key 2? (0 means at least one has not)
+min by (instance) (keyring_key_known{ring="customer",key="2"})
+```
+
+## Extending Keyring
+
+### Custom key source
+
+By default, keys come from the Spring environment. To load them from Vault or a cloud secret manager, provide a `KeyringSource` bean. It is called at startup and on every reload, and must return the ring names configured under `keyring.rings`:
 
 ```java
 @Bean
@@ -104,7 +306,9 @@ KeyringSource keyringSource(SecretStore store) {
 }
 ```
 
-Applications can also contribute an `EncryptionAlgorithm` bean. The factory receives decoded `KeyMaterial`: a `Secret` with the raw Base64-decoded bytes, or a `Password` with a hex salt of at least eight bytes. The algorithm decides which secret lengths it accepts; it reports unsuitable material by throwing `InvalidKeyMaterialException` with a message that contains no key material, which the starter attaches to the property path of the material. Each algorithm name must be unique:
+### Custom algorithm
+
+Contribute an `EncryptionAlgorithm` bean with a unique name. It receives decoded `KeyMaterial`: a `Secret` with the raw key bytes, or a `Password` with its salt. The algorithm decides which key lengths it accepts and reports unsuitable material with an `InvalidKeyMaterialException` whose message contains no key material:
 
 ```java
 @Bean
@@ -113,36 +317,28 @@ EncryptionAlgorithm customAlgorithm(CustomCipherFactory factory) {
 }
 ```
 
-## Metrics
+## Security considerations
 
-Micrometer is optional. With a `MeterRegistry` bean, the starter records `keyring.encrypt`, `keyring.decrypt`, `keyring.decrypt.rejected`, `keyring.reload`, `keyring.key.known`, and `keyring.active.key.age`. Add Actuator and a registry exporter in the application to expose them. Without a registry, the starter uses no-op metrics and needs no extra configuration.
+- **Do not reuse key material across rings.** The built-in `aes-gcm` algorithm uses Spring Security's `AesGcmBytesEncryptor`, which does not support additional authenticated data. The ring name and header are therefore not bound to the encrypted bytes: if two rings contain the same key ID with the same material, each accepts the other's values. Tampering with a ciphertext is always detected.
+- **Prefer random secrets over passwords.** Password-based keys are derived with PBKDF2-HMAC-SHA256 and 600,000 iterations. The derivation runs once per key; reloads reuse unchanged keys.
+- **Key material stays out of logs.** Configuration objects redact it in their string form, and failed reloads never log messages from custom sources.
 
-When Actuator is present, the starter also contributes the `keyring` health component. It reports this instance's last successful load, the latest reload attempt and its result, and the active key ID for each ring. Reload failures are reported as details while health remains `UP`, since the last valid key state stays loaded.
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-Before removing an old key, inspect decrypt traffic and ensure every instance knows the successor. For a Prometheus exporter, examples are:
+## Development
 
-```promql
-sum by (key) (rate(keyring_decrypt_total{ring="customer"}[1h]))
-min by (instance) (keyring_key_known{ring="customer",key="2"})
-```
-
-Wait for old-key decrypt traffic to fall to zero, then retain it through its configured lifetime. Known-key metrics reveal instances that have not loaded a key scheduled to become active.
-
-## Build
-
-Run `./mvnw verify` on macOS/Linux or `.\mvnw.cmd verify` on Windows with Java 25. The wrapper uses Maven 3.9.16, which runs cleanly on Java 25. `examples/demo` contains a small application that can be started after `./mvnw install` with `./mvnw -f examples/demo/pom.xml spring-boot:run`.
-
-## Release
-
-Releases are published to Maven Central by the `Release` workflow when a tag `v<version>` is pushed. The tag must match the project version, so set a release version first:
+Build and test with Java 25:
 
 ```bash
-./mvnw versions:set -DnewVersion=0.1.0 -DgenerateBackupPoms=false
-git commit -am "Release 0.1.0" && git tag v0.1.0 && git push origin main v0.1.0
-./mvnw versions:set -DnewVersion=0.2.0-SNAPSHOT -DgenerateBackupPoms=false
-git commit -am "Prepare next development version" && git push
+./mvnw verify          # macOS/Linux
+.\mvnw.cmd verify      # Windows
 ```
 
-Before a release, run the workflow manually (*Actions → Release → Run workflow*, or `gh workflow run release.yml -f version=0.1.0`). This dry run executes the unit and integration tests, signs the artifacts, and uploads them to the Central Portal, where they are validated but not published. Drop the validated deployment afterwards under *Publishing → Deployments*.
+`examples/demo` is a small application with integration tests that run against the installed starter, including several services exchanging values and a full key rotation:
 
-The workflow needs the repository secrets `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (a Central Portal user token), `GPG_PRIVATE_KEY` (an ASCII-armored private key), and `GPG_PASSPHRASE`. Published versions cannot be changed or deleted.
+```bash
+./mvnw install
+./mvnw -f examples/demo/pom.xml verify
+```
+
+Releases are described in [RELEASING.md](RELEASING.md).
