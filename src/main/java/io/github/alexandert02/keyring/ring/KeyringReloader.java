@@ -7,6 +7,7 @@ import io.github.alexandert02.keyring.source.KeyringSource;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +35,9 @@ public final class KeyringReloader implements SmartLifecycle {
     private final Duration interval;
     private final Duration warnBefore;
     private volatile boolean running;
+    private volatile @Nullable Instant lastReloadAttempt;
+    private volatile @Nullable Instant lastSuccessfulReload;
+    private volatile @Nullable Boolean lastReloadSuccessful;
     private @Nullable ScheduledExecutorService scheduler;
 
     public KeyringReloader(List<KeyringEncryptor> encryptors, KeyringSource source,
@@ -48,11 +52,13 @@ public final class KeyringReloader implements SmartLifecycle {
         this.validator = validator;
         this.metrics = metrics;
         this.clock = clock;
+        lastSuccessfulReload = clock.instant();
         this.interval = interval;
         this.warnBefore = warnBefore;
     }
 
     public synchronized boolean reload() {
+        lastReloadAttempt = clock.instant();
         try {
             Map<String, KeyringProperties.Ring> definitions = source.load();
             if (!definitions.keySet().equals(encryptors.keySet())) {
@@ -75,14 +81,21 @@ public final class KeyringReloader implements SmartLifecycle {
                         "Missing validated ring: " + entry.getKey()));
             }
             metrics.recordReload(true);
+            lastSuccessfulReload = clock.instant();
+            lastReloadSuccessful = true;
             return true;
         }
         catch (RuntimeException ex) {
             // External sources may include key material in exception messages.
             LOG.error("Keyring reload failed; previous keys remain loaded");
             metrics.recordReload(false);
+            lastReloadSuccessful = false;
             return false;
         }
+    }
+
+    public ReloadStatus status() {
+        return new ReloadStatus(lastReloadAttempt, lastSuccessfulReload, lastReloadSuccessful);
     }
 
     @Override
@@ -118,5 +131,9 @@ public final class KeyringReloader implements SmartLifecycle {
     @Override
     public boolean isRunning() {
         return running;
+    }
+
+    public record ReloadStatus(@Nullable Instant lastAttempt, @Nullable Instant lastSuccess,
+                               @Nullable Boolean lastAttemptSuccessful) {
     }
 }

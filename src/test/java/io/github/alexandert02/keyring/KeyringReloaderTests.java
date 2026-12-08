@@ -71,6 +71,25 @@ class KeyringReloaderTests {
                 .containsExactly(false, true, 1);
     }
 
+    @Test
+    void reportsReloadTimestampsAndOutcome() {
+        // Given: a reloader with a valid initial key state.
+        MutableClock clock = new MutableClock(START);
+        KeyringProperties.Ring initial = ring(Map.of(1, generator.secretKey(1)));
+        AtomicReference<Map<String, KeyringProperties.Ring>> definitions = new AtomicReference<>(Map.of("customer", initial));
+        KeyringEncryptor encryptor = encryptor(initial, clock);
+        KeyringReloader reloader = reloader(encryptor, definitions, clock, new NoOpKeyringMetrics());
+
+        // When: a reload succeeds and a later reload fails.
+        reloader.reload();
+        clock.set(SWITCH);
+        definitions.set(Map.of());
+        reloader.reload();
+
+        // Then: status retains the last success time and reports the latest attempt.
+        assertThat(reloader.status()).isEqualTo(new KeyringReloader.ReloadStatus(SWITCH, START, false));
+    }
+
     private KeyringProperties.Ring ring(Map<Integer, KeyringProperties.Key> keys) {
         return generator.ring(keys);
     }

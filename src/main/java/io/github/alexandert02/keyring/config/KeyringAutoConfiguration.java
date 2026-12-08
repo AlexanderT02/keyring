@@ -3,6 +3,7 @@ package io.github.alexandert02.keyring.config;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
+import io.github.alexandert02.keyring.health.KeyringHealthIndicator;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.metrics.NoOpKeyringMetrics;
 import io.github.alexandert02.keyring.ring.KeyringReloader;
@@ -15,14 +16,16 @@ import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 @AutoConfiguration
 @EnableConfigurationProperties(KeyringProperties.class)
-@Import(KeyringEncryptorRegistrar.class)
+@Import({KeyringEncryptorRegistrar.class, KeyringAutoConfiguration.ActuatorConfiguration.class})
 public class KeyringAutoConfiguration {
 
     @Bean
@@ -71,5 +74,18 @@ public class KeyringAutoConfiguration {
                                    ObjectProvider<Clock> clock, KeyringProperties properties) {
         return new KeyringReloader(encryptors, source, validator, metrics,
                 clock.getIfAvailable(Clock::systemUTC), properties.reloadInterval(), properties.warnBefore());
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.boot.health.contributor.HealthIndicator")
+    static class ActuatorConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(name = "keyringHealthIndicator")
+        KeyringHealthIndicator keyringHealthIndicator(List<KeyringEncryptor> encryptors,
+                                                       KeyringReloader reloader,
+                                                       ObjectProvider<Clock> clock) {
+            return new KeyringHealthIndicator(encryptors, reloader, clock.getIfAvailable(Clock::systemUTC));
+        }
     }
 }

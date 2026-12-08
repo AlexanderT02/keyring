@@ -108,6 +108,8 @@ EncryptionAlgorithm customAlgorithm(CustomCipherFactory factory) {
 
 Micrometer is optional. With a `MeterRegistry` bean, the starter records `keyring.encrypt`, `keyring.decrypt`, `keyring.decrypt.rejected`, `keyring.reload`, `keyring.key.known`, and `keyring.active.key.age`. Add Actuator and a registry exporter in the application to expose them. Without a registry, the starter uses no-op metrics and needs no extra configuration.
 
+When Actuator is present, the starter also contributes the `keyring` health component. It reports this instance's last successful load, the latest reload attempt and its result, and the active key ID for each ring. Reload failures are reported as details while health remains `UP`, since the last valid key state stays loaded.
+
 Before removing an old key, inspect decrypt traffic and ensure every instance knows the successor. For a Prometheus exporter, examples are:
 
 ```promql
