@@ -2,6 +2,7 @@ package io.github.alexandert02.keyring.crypto;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.EnumSet;
 
 import static java.util.Objects.requireNonNull;
 
@@ -35,9 +36,24 @@ public record Ciphertext(CiphertextEncoding encoding, int keyId, byte[] encrypte
     }
 
     public static Ciphertext decode(byte[] value) {
-        CiphertextEncoding.Decoded decoded = CiphertextEncoding.decodePrefixed(value)
-                .orElseThrow(() -> new CiphertextFormatException("malformed"));
-        return decodePacked(decoded.encoding(), decoded.packed());
+        String text = new String(value, StandardCharsets.US_ASCII);
+        for (CiphertextEncoding encoding : EnumSet.allOf(CiphertextEncoding.class)) {
+            if (text.startsWith(encoding.prefix())) {
+                String token = text.substring(encoding.prefix().length());
+                return decodeToken(encoding, token);
+            }
+        }
+        throw new CiphertextFormatException("malformed");
+    }
+
+    private static Ciphertext decodeToken(CiphertextEncoding encoding, String token) {
+        try {
+            byte[] packed = encoding.decode(token.getBytes(StandardCharsets.US_ASCII));
+            return decodePacked(encoding, packed);
+        }
+        catch (IllegalArgumentException ex) {
+            throw new CiphertextFormatException("malformed");
+        }
     }
 
     private static Ciphertext decodePacked(CiphertextEncoding encoding, byte[] packed) {
