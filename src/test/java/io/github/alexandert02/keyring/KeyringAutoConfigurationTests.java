@@ -14,6 +14,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -111,16 +112,20 @@ class KeyringAutoConfigurationTests {
     @Test
     void usesNoOpMetricsWithoutMicrometer() {
         // Given: Micrometer is absent from the application classpath.
+        String secret = generator.secretKey(1, Instant.EPOCH, null).secret();
         ApplicationContextRunner configured = contextRunner
                 .withConfiguration(AutoConfigurations.of(MicrometerKeyringMetrics.Configuration.class))
-                .withClassLoader(new FilteredClassLoader(MeterRegistry.class));
+                .withClassLoader(new FilteredClassLoader(MeterRegistry.class))
+                .withPropertyValues("keyring.rings.customer.keys.1.secret=" + secret);
 
-        // When: the context starts.
+        // When: the context starts and encrypts a value.
         configured.run(context -> {
-            KeyringMetrics actual = context.getBean(KeyringMetrics.class);
+            String actual = context.getBean(KeyringEncryptor.class).decrypt(
+                    context.getBean(KeyringEncryptor.class).encrypt("value"));
 
-            // Then: no-op metrics are selected.
-            assertThat(actual).isInstanceOf(NoOpKeyringMetrics.class);
+            // Then: encryption works with no-op metrics.
+            assertThat(List.of(actual, context.getBean(KeyringMetrics.class).getClass()))
+                    .containsExactly("value", NoOpKeyringMetrics.class);
         });
     }
 

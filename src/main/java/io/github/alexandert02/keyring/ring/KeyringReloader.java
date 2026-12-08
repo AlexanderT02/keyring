@@ -15,6 +15,7 @@ import static java.util.Objects.nonNull;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.context.SmartLifecycle;
@@ -31,7 +32,7 @@ public final class KeyringReloader implements SmartLifecycle {
     private final Duration interval;
     private final Duration warnBefore;
     private volatile boolean running;
-    private ScheduledExecutorService scheduler;
+    private @Nullable ScheduledExecutorService scheduler;
 
     public KeyringReloader(List<KeyringEncryptor> encryptors, KeyringSource source,
                            RingValidator validator, KeyringMetrics metrics, Clock clock,
@@ -85,11 +86,11 @@ public final class KeyringReloader implements SmartLifecycle {
         if (running) {
             return;
         }
+        if (interval.isNegative() || (!interval.isZero() && interval.toMillis() == 0)) {
+            throw new KeyringConfigurationException("keyring.reload-interval must be zero or at least one millisecond");
+        }
         running = true;
         if (!interval.isZero() && !encryptors.isEmpty()) {
-            if (interval.isNegative()) {
-                throw new KeyringConfigurationException("keyring.reload-interval must not be negative");
-            }
             scheduler = Executors.newSingleThreadScheduledExecutor(task -> {
                 Thread thread = new Thread(task, "keyring-reloader");
                 thread.setDaemon(true);
