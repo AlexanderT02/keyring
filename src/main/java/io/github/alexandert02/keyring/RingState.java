@@ -1,0 +1,32 @@
+package io.github.alexandert02.keyring;
+
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+import org.springframework.security.crypto.encrypt.BytesEncryptor;
+
+public record RingState(Map<Integer, Entry> keys) {
+
+    public RingState {
+        keys = Map.copyOf(keys);
+    }
+
+    public @Nullable Entry activeAt(Instant now) {
+        return keys.values().stream()
+                .filter(key -> !key.activeFrom().isAfter(now))
+                .filter(key -> Objects.isNull(key.decryptUntil()) || key.decryptUntil().isAfter(now))
+                .max(Comparator.comparing(Entry::activeFrom))
+                .orElse(null);
+    }
+
+    public List<Entry> orderedKeys() {
+        return keys.values().stream().sorted(Comparator.comparing(Entry::activeFrom)).toList();
+    }
+
+    public record Entry(int id, String algorithm, boolean decryptOnly, BytesEncryptor encryptor,
+                        Instant activeFrom, @Nullable Instant decryptUntil, String fingerprint) {
+    }
+}
