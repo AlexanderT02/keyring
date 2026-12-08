@@ -15,15 +15,11 @@ public final class KeyringEncryptorRegistrar implements BeanRegistrar {
         Map<String, KeyringProperties.KeySet> rings = Binder.get(environment)
                 .bind("keyring.rings", Bindable.mapOf(String.class, KeyringProperties.KeySet.class))
                 .orElse(Map.of());
-        for (Map.Entry<String, KeyringProperties.KeySet> entry : rings.entrySet()) {
-            String name = entry.getKey();
-            KeyringProperties.KeySet ring = entry.getValue();
-            registry.registerBean(name + "Encryptor", KeyringEncryptor.class, spec -> {
-                if (ring.primary()) {
-                    spec.primary();
-                }
-                spec.supplier(context -> context.bean(KeyringEncryptorFactory.class).create(name));
-            });
-        }
+        rings.forEach((name, ring) -> registry.registerBean(name + "Encryptor", KeyringEncryptor.class, spec -> {
+            if (ring.primary()) {
+                spec.primary();
+            }
+            spec.supplier(context -> context.bean(KeyringEncryptorFactory.class).create(name));
+        }));
     }
 }

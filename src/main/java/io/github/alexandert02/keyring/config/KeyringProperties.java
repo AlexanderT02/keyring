@@ -22,7 +22,8 @@ public record KeyringProperties(@DefaultValue("PT5M") Duration reloadInterval,
     }
 
     /** Settings for one named set of keys sharing encryption and rotation behavior. */
-    public record KeySet(boolean primary, @Nullable Duration maxCiphertextLifetime,
+    public record KeySet(boolean primary,
+                         @Nullable Duration maxCiphertextLifetime,
                          @DefaultValue Map<Integer, KeyDefinition> keys) {
 
         public KeySet {
