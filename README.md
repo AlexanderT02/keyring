@@ -131,3 +131,16 @@ Wait for old-key decrypt traffic to fall to zero, then retain it through its con
 ## Build
 
 Run `./mvnw verify` on macOS/Linux or `.\mvnw.cmd verify` on Windows with Java 25. The wrapper uses Maven 3.9.16, which runs cleanly on Java 25. `examples/demo` contains a small application that can be started after `./mvnw install` with `./mvnw -f examples/demo/pom.xml spring-boot:run`.
+
+## Release
+
+Releases are published to Maven Central by the `Release` workflow when a tag `v<version>` is pushed. The tag must match the project version, so set a release version first:
+
+```bash
+./mvnw versions:set -DnewVersion=0.1.0 -DgenerateBackupPoms=false
+git commit -am "Release 0.1.0" && git tag v0.1.0 && git push origin main v0.1.0
+./mvnw versions:set -DnewVersion=0.2.0-SNAPSHOT -DgenerateBackupPoms=false
+git commit -am "Prepare next development version" && git push
+```
+
+The workflow needs the repository secrets `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (a Central Portal user token), `GPG_PRIVATE_KEY` (an ASCII-armored private key), and `GPG_PASSPHRASE`. Published versions cannot be changed or deleted.
