@@ -35,20 +35,9 @@ public record Ciphertext(CiphertextEncoding encoding, int keyId, byte[] encrypte
     }
 
     public static Ciphertext decode(byte[] value) {
-        String text = new String(value, StandardCharsets.US_ASCII);
-        for (CiphertextEncoding encoding : CiphertextEncoding.values()) {
-            if (text.startsWith(encoding.prefix())) {
-                try {
-                    byte[] packed = encoding.decode(text.substring(encoding.prefix().length())
-                            .getBytes(StandardCharsets.US_ASCII));
-                    return decodePacked(encoding, packed);
-                }
-                catch (IllegalArgumentException ex) {
-                    throw new CiphertextFormatException("malformed");
-                }
-            }
-        }
-        throw new CiphertextFormatException("malformed");
+        CiphertextEncoding.Decoded decoded = CiphertextEncoding.decodePrefixed(value)
+                .orElseThrow(() -> new CiphertextFormatException("malformed"));
+        return decodePacked(decoded.encoding(), decoded.packed());
     }
 
     private static Ciphertext decodePacked(CiphertextEncoding encoding, byte[] packed) {
