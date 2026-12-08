@@ -1,8 +1,7 @@
 package io.github.alexandert02.keyring.metrics;
 
 import io.github.alexandert02.keyring.config.KeyringAutoConfiguration;
-import io.github.alexandert02.keyring.ring.RingState;
-import io.github.alexandert02.keyring.ring.RingState.Entry;
+import io.github.alexandert02.keyring.ring.RingSnapshot;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
@@ -29,7 +28,7 @@ public final class MicrometerKeyringMetrics implements KeyringMetrics {
     private final MeterRegistry registry;
     private final Clock clock;
     private final Set<String> ageGauges = ConcurrentHashMap.newKeySet();
-    private final Map<String, RingState> states = new ConcurrentHashMap<>();
+    private final Map<String, RingSnapshot> states = new ConcurrentHashMap<>();
 
     public MicrometerKeyringMetrics(MeterRegistry registry, Clock clock) {
         this.registry = registry;
@@ -59,7 +58,7 @@ public final class MicrometerKeyringMetrics implements KeyringMetrics {
     }
 
     @Override
-    public synchronized void updateKnownKeys(String ring, RingState state) {
+    public synchronized void updateKnownKeys(String ring, RingSnapshot state) {
         states.put(ring, state);
         if (ageGauges.add(ring)) {
             TimeGauge.builder("keyring.active.key.age", ring, TimeUnit.SECONDS,
@@ -78,13 +77,14 @@ public final class MicrometerKeyringMetrics implements KeyringMetrics {
     }
 
     private double activeAgeSeconds(String ring) {
-        @Nullable RingState state = states.get(ring);
+        @Nullable RingSnapshot state = states.get(ring);
         if (isNull(state)) {
             return Double.NaN;
         }
         var now = clock.instant();
-        @Nullable Entry active = state.activeAt(now);
-        return isNull(active) ? Double.NaN : Math.max(0, Duration.between(active.activeFrom(), now).toSeconds());
+        return state.activeKeyAt(now)
+                .map(active -> (double) Math.max(0, Duration.between(active.activeFrom(), now).toSeconds()))
+                .orElse(Double.NaN);
     }
 
     @AutoConfiguration(before = KeyringAutoConfiguration.class,

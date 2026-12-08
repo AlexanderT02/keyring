@@ -2,18 +2,15 @@ package io.github.alexandert02.keyring.crypto;
 
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
-import io.github.alexandert02.keyring.ring.RingState;
-import io.github.alexandert02.keyring.ring.RingState.Entry;
+import io.github.alexandert02.keyring.ring.RingSnapshot;
+import io.github.alexandert02.keyring.ring.RingSnapshot.Entry;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.concurrent.atomic.AtomicReference;
-import org.jspecify.annotations.Nullable;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-
-import static java.util.Objects.isNull;
 
 public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
 
@@ -22,13 +19,13 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
     private final String ring;
     private final Clock clock;
     private final KeyringMetrics metrics;
-    private final AtomicReference<RingState> state;
+    private final AtomicReference<RingSnapshot> snapshot;
 
-    public KeyringEncryptor(String ring, RingState initialState, Clock clock, KeyringMetrics metrics) {
+    public KeyringEncryptor(String ring, RingSnapshot initialState, Clock clock, KeyringMetrics metrics) {
         this.ring = ring;
         this.clock = clock;
         this.metrics = metrics;
-        state = new AtomicReference<>(initialState);
+        snapshot = new AtomicReference<>(initialState);
         metrics.updateKnownKeys(ring, initialState);
     }
 
@@ -36,21 +33,19 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
         return ring;
     }
 
-    public RingState state() {
-        return state.get();
+    public RingSnapshot snapshot() {
+        return snapshot.get();
     }
 
-    public void replaceState(RingState next) {
-        state.set(next);
+    public void replaceSnapshot(RingSnapshot next) {
+        snapshot.set(next);
         metrics.updateKnownKeys(ring, next);
     }
 
     @Override
     public byte[] encrypt(byte[] plaintext) {
-        @Nullable Entry active = state.get().activeAt(clock.instant());
-        if (isNull(active)) {
-            throw new KeyringConfigurationException("keyring.rings." + ring + " has no active key");
-        }
+        Entry active = snapshot.get().activeKeyAt(clock.instant())
+                .orElseThrow(() -> new KeyringConfigurationException("keyring.rings." + ring + " has no active key"));
         byte[] encrypted = active.encryptor().encrypt(plaintext);
         byte[] packed = new byte[encrypted.length + 2];
         packed[0] = FORMAT_VERSION;
@@ -76,10 +71,7 @@ public final class KeyringEncryptor implements BytesEncryptor, TextEncryptor {
             throw rejected("unknown_version");
         }
         int keyId = Byte.toUnsignedInt(packed[1]);
-        @Nullable Entry key = state.get().key(keyId);
-        if (isNull(key)) {
-            throw rejected("unknown_key");
-        }
+        Entry key = snapshot.get().findKey(keyId).orElseThrow(() -> rejected("unknown_key"));
         if (!key.canDecryptAt(clock.instant())) {
             throw rejected("expired_key");
         }

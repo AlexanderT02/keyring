@@ -1,6 +1,6 @@
 package io.github.alexandert02.keyring.metrics;
 
-import io.github.alexandert02.keyring.ring.RingState;
+import io.github.alexandert02.keyring.ring.RingSnapshot;
 
 public class NoOpKeyringMetrics implements KeyringMetrics {
 
@@ -21,6 +21,6 @@ public class NoOpKeyringMetrics implements KeyringMetrics {
     }
 
     @Override
-    public void updateKnownKeys(String ring, RingState state) {
+    public void updateKnownKeys(String ring, RingSnapshot state) {
     }
 }

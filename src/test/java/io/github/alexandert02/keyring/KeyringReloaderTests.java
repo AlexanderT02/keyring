@@ -7,7 +7,7 @@ import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.metrics.NoOpKeyringMetrics;
 import io.github.alexandert02.keyring.ring.KeyringReloader;
-import io.github.alexandert02.keyring.ring.RingState;
+import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,14 +59,14 @@ class KeyringReloaderTests {
         KeyringEncryptor encryptor = encryptor(initial, clock);
         RecordingMetrics metrics = new RecordingMetrics();
         KeyringReloader reloader = reloader(encryptor, definitions, clock, metrics);
-        RingState original = encryptor.state();
+        RingSnapshot original = encryptor.snapshot();
         definitions.set(Map.of("customer", ring(Map.of(1, generator.secretKey(2)))));
 
         // When: reloading validates the new source.
         boolean success = reloader.reload();
 
         // Then: the old state survives and the failure is recorded.
-        assertThat(List.of(success, encryptor.state() == original, metrics.failedReloads))
+        assertThat(List.of(success, encryptor.snapshot() == original, metrics.failedReloads))
                 .containsExactly(false, true, 1);
     }
 
@@ -75,7 +75,7 @@ class KeyringReloaderTests {
     }
 
     private KeyringEncryptor encryptor(KeyringProperties.Ring ring, MutableClock clock) {
-        RingState state = validator.validate("customer", ring, null, clock.instant(), Duration.ofDays(7)).requireValid();
+        RingSnapshot state = validator.validate("customer", ring, null, clock.instant(), Duration.ofDays(7)).requireValid();
         return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics());
     }
 

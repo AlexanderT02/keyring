@@ -58,12 +58,12 @@ public final class KeyringReloader implements SmartLifecycle {
             if (!definitions.keySet().equals(encryptors.keySet())) {
                 throw new KeyringConfigurationException("keyring.rings names cannot change on reload");
             }
-            Map<String, RingState> next = new LinkedHashMap<>();
+            Map<String, RingSnapshot> next = new LinkedHashMap<>();
             List<String> warnings = new ArrayList<>();
             for (Map.Entry<String, KeyringEncryptor> entry : encryptors.entrySet()) {
                 RingValidator.Result result = validator.validate(entry.getKey(),
                         requireNonNull(definitions.get(entry.getKey()), "Missing ring: " + entry.getKey()),
-                        entry.getValue().state(), clock.instant(), warnBefore);
+                        entry.getValue().snapshot(), clock.instant(), warnBefore);
                 next.put(entry.getKey(), result.requireValid());
                 warnings.addAll(result.warnings());
             }
@@ -71,7 +71,7 @@ public final class KeyringReloader implements SmartLifecycle {
                 LOG.warn(warning);
             }
             for (Map.Entry<String, KeyringEncryptor> entry : encryptors.entrySet()) {
-                entry.getValue().replaceState(requireNonNull(next.get(entry.getKey()),
+                entry.getValue().replaceSnapshot(requireNonNull(next.get(entry.getKey()),
                         "Missing validated ring: " + entry.getKey()));
             }
             metrics.recordReload(true);
@@ -107,7 +107,7 @@ public final class KeyringReloader implements SmartLifecycle {
 
     @Override
     public synchronized void stop() {
-        @Nullable ScheduledExecutorService current = scheduler;
+        ScheduledExecutorService current = scheduler;
         if (nonNull(current)) {
             current.shutdownNow();
             scheduler = null;

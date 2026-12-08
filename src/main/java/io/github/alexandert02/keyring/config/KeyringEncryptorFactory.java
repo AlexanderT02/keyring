@@ -3,7 +3,7 @@ package io.github.alexandert02.keyring.config;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.metrics.KeyringMetrics;
 import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
-import io.github.alexandert02.keyring.ring.RingState;
+import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
 import io.github.alexandert02.keyring.source.KeyringSource;
 
@@ -20,7 +20,7 @@ final class KeyringEncryptorFactory {
 
     private static final Log LOG = LogFactory.getLog(KeyringEncryptorFactory.class);
 
-    private final Map<String, RingState> initialStates;
+    private final Map<String, RingSnapshot> initialStates;
     private final Clock clock;
     private final KeyringMetrics metrics;
 
@@ -35,7 +35,7 @@ final class KeyringEncryptorFactory {
         }
 
         Instant now = clock.instant();
-        Map<String, RingState> states = new LinkedHashMap<>();
+        Map<String, RingSnapshot> states = new LinkedHashMap<>();
         definitions.forEach((name, ring) -> {
             RingValidator.Result result = validator.validate(name, ring, null, now, properties.warnBefore());
             states.put(name, result.requireValid());

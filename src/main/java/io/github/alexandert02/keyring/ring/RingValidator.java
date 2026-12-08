@@ -31,11 +31,11 @@ public final class RingValidator {
         this.algorithms = algorithms;
     }
 
-    public Result validate(String name, KeyringProperties.Ring ring, @Nullable RingState previous,
+    public Result validate(String name, KeyringProperties.Ring ring, @Nullable RingSnapshot previous,
                            Instant now, Duration warnBefore) {
         String path = "keyring.rings." + name;
         List<String> errors = new ArrayList<>();
-        Map<Integer, RingState.Entry> entries = new LinkedHashMap<>();
+        Map<Integer, RingSnapshot.Entry> entries = new LinkedHashMap<>();
 
         for (Map.Entry<Integer, KeyringProperties.Key> definition : ring.keys().entrySet()) {
             int id = definition.getKey();
@@ -43,18 +43,18 @@ public final class RingValidator {
             KeyringProperties.Key key = definition.getValue();
             Instant start = requireNonNullElse(key.activeFrom(), Instant.EPOCH);
             String algorithmName = requireNonNullElse(key.algorithm(), "aes-gcm");
-            @Nullable EncryptionAlgorithm algorithm = algorithms.get(algorithmName);
+            EncryptionAlgorithm algorithm = algorithms.get(algorithmName);
             if (isNull(algorithm)) {
                 errors.add(keyPath + ".algorithm is unknown; available algorithms: " + algorithms.names());
                 continue;
             }
-            @Nullable KeyMaterial material = material(key, keyPath, errors);
+            KeyMaterial material = material(key, keyPath, errors);
             if (isNull(material)) {
                 continue;
             }
             String fingerprint = fingerprint(algorithmName, material);
             try {
-                entries.put(id, new RingState.Entry(id, algorithmName, algorithm.decryptOnly(),
+                entries.put(id, new RingSnapshot.Entry(id, algorithmName, algorithm.decryptOnly(),
                         algorithm.create(material), start, key.decryptUntil(), fingerprint));
             }
             catch (RuntimeException ex) {
@@ -62,17 +62,16 @@ public final class RingValidator {
             }
         }
 
-        RingState state = new RingState(entries.values());
-        RingState.LifecycleResult lifecycle = state.validateLifecycle(path, previous, now,
-                ring.maxCiphertextLifetime(), warnBefore);
+        RingSnapshot snapshot = new RingSnapshot(name, ring.maxCiphertextLifetime(), entries.values());
+        RingSnapshot.LifecycleResult lifecycle = snapshot.validate(previous, now, warnBefore);
         errors.addAll(lifecycle.errors());
-        return new Result(List.copyOf(errors), lifecycle.warnings(), state);
+        return new Result(List.copyOf(errors), lifecycle.warnings(), snapshot);
     }
 
     private static @Nullable KeyMaterial material(KeyringProperties.Key key, String path, List<String> errors) {
-        @Nullable String secret = key.secret();
-        @Nullable String password = key.password();
-        @Nullable String salt = key.salt();
+        String secret = key.secret();
+        String password = key.password();
+        String salt = key.salt();
         if (nonNull(secret) && isNull(password) && isNull(salt)) {
             try {
                 byte[] decoded = Base64.getDecoder().decode(secret);
@@ -125,13 +124,13 @@ public final class RingValidator {
         }
     }
 
-    public record Result(List<String> errors, List<String> warnings, RingState state) {
+    public record Result(List<String> errors, List<String> warnings, RingSnapshot snapshot) {
 
-        public RingState requireValid() {
+        public RingSnapshot requireValid() {
             if (!errors.isEmpty()) {
                 throw new KeyringConfigurationException(String.join("; ", errors));
             }
-            return state;
+            return snapshot;
         }
     }
 }

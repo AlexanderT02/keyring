@@ -3,7 +3,7 @@ package io.github.alexandert02.keyring;
 import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
-import io.github.alexandert02.keyring.ring.RingState;
+import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
 import java.time.Duration;
 import java.time.Instant;
@@ -74,7 +74,7 @@ class RingValidatorTests {
     @Test
     void rejectsChangedMaterialOnReload() {
         // Given: an existing key ID with a different secret in the source.
-        RingState previous = validator.validate("customer", ring(Map.of(1,
+        RingSnapshot previous = validator.validate("customer", ring(Map.of(1,
                 GENERATOR.secretKey(1))), null, NOW, Duration.ofDays(7)).requireValid();
 
         // When: the new definition is validated against the loaded state.
@@ -90,7 +90,7 @@ class RingValidatorTests {
         // Given: an existing key ID whose algorithm changes in the source.
         KeyringProperties.Key original = key("aes-gcm", null, "password", "0011223344556677",
                 null, null);
-        RingState previous = validator.validate("customer", ring(Map.of(1, original)), null,
+        RingSnapshot previous = validator.validate("customer", ring(Map.of(1, original)), null,
                 NOW, Duration.ofDays(7)).requireValid();
         KeyringProperties.Key changed = key("aes-cbc", null, "password", "0011223344556677",
                 null, null);
@@ -120,7 +120,7 @@ class RingValidatorTests {
     @Test
     void warnsWhenAnUnexpiredKeyDisappears() {
         // Given: a loaded key that is absent from the source on reload.
-        RingState previous = validator.validate("customer", ring(Map.of(1,
+        RingSnapshot previous = validator.validate("customer", ring(Map.of(1,
                 GENERATOR.secretKey(1))), null, NOW, Duration.ofDays(7)).requireValid();
 
         // When: a new key replaces it in the source.

@@ -7,7 +7,7 @@ import io.github.alexandert02.keyring.crypto.InvalidCiphertextException;
 import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
 import io.github.alexandert02.keyring.crypto.KeyMaterial;
 import io.github.alexandert02.keyring.metrics.NoOpKeyringMetrics;
-import io.github.alexandert02.keyring.ring.RingState;
+import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -134,7 +134,7 @@ class KeyringEncryptorTests {
         MutableClock clock = new MutableClock(START);
         KeyringEncryptor encryptor = encryptor(clock, Map.of(1, generator.secretKey(1)), null);
         String ciphertext = encryptor.encrypt("value");
-        encryptor.replaceState(encryptor(clock, Map.of(2, generator.secretKey(2)), null).state());
+        encryptor.replaceSnapshot(encryptor(clock, Map.of(2, generator.secretKey(2)), null).snapshot());
 
         // When: the ciphertext is decrypted after the key is gone.
         // Then: the key is reported as unknown.
@@ -216,7 +216,7 @@ class KeyringEncryptorTests {
 
     private KeyringEncryptor encryptor(MutableClock clock, Map<Integer, KeyringProperties.Key> keys,
                                        Duration lifetime) {
-        RingState state = validator.validate("customer", generator.ring(true, lifetime, keys),
+        RingSnapshot state = validator.validate("customer", generator.ring(true, lifetime, keys),
                 null, clock.instant(), Duration.ofDays(7)).requireValid();
         return new KeyringEncryptor("customer", state, clock, new NoOpKeyringMetrics());
     }

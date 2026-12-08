@@ -4,7 +4,7 @@ import io.github.alexandert02.keyring.config.KeyringProperties;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
 import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
 import io.github.alexandert02.keyring.metrics.MicrometerKeyringMetrics;
-import io.github.alexandert02.keyring.ring.RingState;
+import io.github.alexandert02.keyring.ring.RingSnapshot;
 import io.github.alexandert02.keyring.ring.RingValidator;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -60,7 +60,7 @@ class MicrometerKeyringMetricsTests {
                 .containsExactly(1.0, 1.0, 1.0);
     }
 
-    private RingState state(Map<Integer, KeyringProperties.Key> keys) {
+    private RingSnapshot state(Map<Integer, KeyringProperties.Key> keys) {
         return validator.validate("customer", generator.ring(keys),
                 null, NOW, Duration.ofDays(7)).requireValid();
     }
