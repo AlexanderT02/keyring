@@ -1,4 +1,9 @@
-package io.github.alexandert02.keyring;
+package io.github.alexandert02.keyring.ring;
+
+import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.crypto.EncryptionAlgorithm;
+import io.github.alexandert02.keyring.crypto.EncryptionAlgorithms;
+import io.github.alexandert02.keyring.crypto.KeyMaterial;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

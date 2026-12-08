@@ -1,4 +1,6 @@
-package io.github.alexandert02.keyring;
+package io.github.alexandert02.keyring.metrics;
+
+import io.github.alexandert02.keyring.ring.RingState;
 
 /** Records keyring operations without requiring a metrics implementation on the classpath. */
 public interface KeyringMetrics {

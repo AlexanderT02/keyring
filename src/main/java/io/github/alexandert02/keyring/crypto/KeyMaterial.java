@@ -1,4 +1,4 @@
-package io.github.alexandert02.keyring;
+package io.github.alexandert02.keyring.crypto;
 
 import javax.crypto.SecretKey;
 

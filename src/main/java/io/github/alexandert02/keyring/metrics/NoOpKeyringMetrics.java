@@ -1,6 +1,8 @@
-package io.github.alexandert02.keyring;
+package io.github.alexandert02.keyring.metrics;
 
-public final class NoOpKeyringMetrics implements KeyringMetrics {
+import io.github.alexandert02.keyring.ring.RingState;
+
+public class NoOpKeyringMetrics implements KeyringMetrics {
 
     @Override
     public void recordEncrypt(String ring, int keyId, String algorithm) {

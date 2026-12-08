@@ -1,5 +1,7 @@
 package io.github.alexandert02.keyring;
 
+import io.github.alexandert02.keyring.config.KeyringProperties;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;

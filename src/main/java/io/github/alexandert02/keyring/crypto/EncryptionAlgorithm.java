@@ -1,4 +1,6 @@
-package io.github.alexandert02.keyring;
+package io.github.alexandert02.keyring.crypto;
+
+import io.github.alexandert02.keyring.ring.KeyringConfigurationException;
 
 import java.util.function.Function;
 import org.springframework.security.crypto.encrypt.AesCbcBytesEncryptor;

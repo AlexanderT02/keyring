@@ -1,0 +1,116 @@
+package io.github.alexandert02.keyring.ring;
+
+import io.github.alexandert02.keyring.config.KeyringProperties;
+import io.github.alexandert02.keyring.crypto.KeyringEncryptor;
+import io.github.alexandert02.keyring.metrics.KeyringMetrics;
+import io.github.alexandert02.keyring.source.KeyringSource;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.springframework.context.SmartLifecycle;
+
+public final class KeyringReloader implements SmartLifecycle {
+
+    private static final Log LOG = LogFactory.getLog(KeyringReloader.class);
+
+    private final Map<String, KeyringEncryptor> encryptors;
+    private final KeyringSource source;
+    private final RingValidator validator;
+    private final KeyringMetrics metrics;
+    private final Clock clock;
+    private final Duration interval;
+    private final Duration warnBefore;
+    private volatile boolean running;
+    private ScheduledExecutorService scheduler;
+
+    public KeyringReloader(List<KeyringEncryptor> encryptors, KeyringSource source,
+                           RingValidator validator, KeyringMetrics metrics, Clock clock,
+                           Duration interval, Duration warnBefore) {
+        Map<String, KeyringEncryptor> byName = new LinkedHashMap<>();
+        for (KeyringEncryptor encryptor : encryptors) {
+            byName.put(encryptor.ring(), encryptor);
+        }
+        this.encryptors = Map.copyOf(byName);
+        this.source = source;
+        this.validator = validator;
+        this.metrics = metrics;
+        this.clock = clock;
+        this.interval = interval;
+        this.warnBefore = warnBefore;
+    }
+
+    public synchronized boolean reload() {
+        try {
+            Map<String, KeyringProperties.Ring> definitions = source.load();
+            if (!definitions.keySet().equals(encryptors.keySet())) {
+                throw new KeyringConfigurationException("keyring.rings names cannot change on reload");
+            }
+            Map<String, RingState> next = new LinkedHashMap<>();
+            List<String> warnings = new ArrayList<>();
+            for (Map.Entry<String, KeyringEncryptor> entry : encryptors.entrySet()) {
+                RingValidator.Result result = validator.validate(entry.getKey(), definitions.get(entry.getKey()),
+                        entry.getValue().state(), clock.instant(), warnBefore);
+                next.put(entry.getKey(), result.requireValid());
+                warnings.addAll(result.warnings());
+            }
+            for (String warning : warnings) {
+                LOG.warn(warning);
+            }
+            for (Map.Entry<String, RingState> entry : next.entrySet()) {
+                encryptors.get(entry.getKey()).replaceState(entry.getValue());
+            }
+            metrics.recordReload(true);
+            return true;
+        }
+        catch (RuntimeException ex) {
+            // External sources may include key material in exception messages.
+            LOG.error("Keyring reload failed; previous keys remain loaded");
+            metrics.recordReload(false);
+            return false;
+        }
+    }
+
+    @Override
+    public synchronized void start() {
+        if (running) {
+            return;
+        }
+        running = true;
+        if (!interval.isZero() && !encryptors.isEmpty()) {
+            if (interval.isNegative()) {
+                throw new KeyringConfigurationException("keyring.reload-interval must not be negative");
+            }
+            scheduler = Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread thread = new Thread(task, "keyring-reloader");
+                thread.setDaemon(true);
+                return thread;
+            });
+            scheduler.scheduleWithFixedDelay(this::reload, interval.toMillis(), interval.toMillis(),
+                    TimeUnit.MILLISECONDS);
+        }
+    }
+
+    @Override
+    public synchronized void stop() {
+        if (Objects.nonNull(scheduler)) {
+            scheduler.shutdownNow();
+            scheduler = null;
+        }
+        running = false;
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+}
